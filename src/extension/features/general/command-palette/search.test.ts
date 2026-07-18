@@ -1,0 +1,73 @@
+import { buildCommandDestinations } from './destinations';
+import { searchDestinations } from './search';
+
+describe('searchDestinations', () => {
+  const destinations = buildCommandDestinations({
+    pages: [{ id: 'budget', name: 'Budget', selector: '.navlink-budget' }],
+    accounts: [{ id: 'checking', name: 'Checking' }],
+    categoryGroups: [
+      {
+        id: 'living',
+        name: 'Living Costs',
+        categories: [
+          { id: 'rent', name: 'Rent' },
+          { id: 'groceries', name: 'Groceries' },
+        ],
+      },
+    ],
+    nativeReports: [{ id: 'spending', name: 'Spending', routeName: 'reports.spending' }],
+  });
+
+  it('groups an empty query by kind using source order', () => {
+    expect(searchDestinations('', destinations).map(({ id }) => id)).toEqual([
+      'page:budget',
+      'account:checking',
+      'category:rent',
+      'category:groceries',
+      'native-report:spending',
+    ]);
+  });
+
+  it('supports fuzzy abbreviations', () => {
+    expect(searchDestinations('grc', destinations)[0].id).toBe('category:groceries');
+  });
+
+  it('prefers direct name matches over contextual matches', () => {
+    const results = searchDestinations('budget', [
+      ...destinations,
+      ...buildCommandDestinations({
+        categoryGroups: [
+          {
+            id: 'budget-group',
+            name: 'Budget',
+            categories: [{ id: 'utilities', name: 'Utilities' }],
+          },
+        ],
+      }),
+    ]);
+
+    expect(results[0].id).toBe('page:budget');
+  });
+
+  it('returns no results for an unrelated query', () => {
+    expect(searchDestinations('zzzzzz', destinations)).toEqual([]);
+  });
+
+  it('searches a realistically large category list', () => {
+    const largeList = buildCommandDestinations({
+      categoryGroups: [
+        {
+          id: 'large',
+          name: 'Large Budget',
+          categories: Array.from({ length: 150 }, (_, index) => ({
+            id: `category-${index}`,
+            name: index === 137 ? 'Special Groceries' : `Category ${index}`,
+            sortOrder: index,
+          })),
+        },
+      ],
+    });
+
+    expect(searchDestinations('spgrc', largeList)[0].id).toBe('category:category-137');
+  });
+});

@@ -1,0 +1,154 @@
+import * as React from 'react';
+import { act } from 'react-dom/test-utils';
+import { createRoot, Root } from 'react-dom/client';
+import { CommandPaletteOverlay } from './CommandPaletteOverlay';
+import { buildCommandDestinations } from './destinations';
+
+describe('CommandPaletteOverlay', () => {
+  let container: HTMLDivElement;
+  let root: Root;
+  const destinations = buildCommandDestinations({
+    pages: [
+      { id: 'budget', name: 'Budget', selector: '.navlink-budget' },
+      { id: 'accounts', name: 'All Accounts', selector: '.navlink-accounts' },
+      { id: 'reports', name: 'Reflect', selector: '.navlink-reports' },
+    ],
+  });
+
+  beforeEach(() => {
+    (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
+    document.body.innerHTML = '';
+    container = document.createElement('div');
+    document.body.append(container);
+    root = createRoot(container);
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    delete (globalThis as any).IS_REACT_ACT_ENVIRONMENT;
+  });
+
+  function renderPalette({
+    getDestinations = jest.fn(() => destinations),
+    onNavigate = jest.fn(),
+  } = {}) {
+    act(() => {
+      root.render(
+        <CommandPaletteOverlay getDestinations={getDestinations} onNavigate={onNavigate} />,
+      );
+    });
+    return { getDestinations, onNavigate };
+  }
+
+  function dispatchKey(init: KeyboardEventInit, target: EventTarget = window) {
+    act(() => {
+      target.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, ...init }));
+    });
+  }
+
+  function openPalette() {
+    dispatchKey({ key: 'k', ctrlKey: true });
+  }
+
+  it('opens, renders destinations, and focuses search for Ctrl+K', () => {
+    const { getDestinations } = renderPalette();
+
+    openPalette();
+
+    expect(getDestinations).toHaveBeenCalledTimes(1);
+    expect(document.querySelector('[role="dialog"]')).not.toBeNull();
+    expect(document.querySelector('.tk-command-palette__option-name')?.textContent).toBe('Budget');
+    expect(document.activeElement).toBe(document.querySelector('.tk-command-palette__input'));
+  });
+
+  it('opens when the shortcut originates in a plain input', () => {
+    const { getDestinations } = renderPalette();
+    const input = document.createElement('input');
+    document.body.prepend(input);
+
+    dispatchKey({ key: 'k', ctrlKey: true }, input);
+
+    expect(getDestinations).toHaveBeenCalledTimes(1);
+    expect(document.querySelector('[role="dialog"]')).not.toBeNull();
+  });
+
+  it('does not open from contenteditable targets or already-handled events', () => {
+    const { getDestinations } = renderPalette();
+    const editor = document.createElement('div');
+    editor.setAttribute('contenteditable', 'true');
+    document.body.prepend(editor);
+
+    dispatchKey({ key: 'k', ctrlKey: true }, editor);
+    expect(getDestinations).not.toHaveBeenCalled();
+
+    act(() => {
+      const handled = new KeyboardEvent('keydown', {
+        key: 'k',
+        ctrlKey: true,
+        bubbles: true,
+        cancelable: true,
+      });
+      handled.preventDefault();
+      window.dispatchEvent(handled);
+    });
+    expect(getDestinations).not.toHaveBeenCalled();
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+  });
+
+  it('ignores auto-repeated shortcut events', () => {
+    renderPalette();
+
+    openPalette();
+    dispatchKey({ key: 'k', ctrlKey: true, repeat: true });
+
+    expect(document.querySelector('[role="dialog"]')).not.toBeNull();
+  });
+
+  it('navigates with arrows (wrapping), activates with Enter, and closes', () => {
+    const { onNavigate } = renderPalette();
+    openPalette();
+
+    dispatchKey({ key: 'ArrowDown' });
+    dispatchKey({ key: 'ArrowDown' });
+    expect(document.querySelectorAll('.tk-command-palette__option')[2]?.className).toContain(
+      'is-selected',
+    );
+
+    dispatchKey({ key: 'ArrowDown' });
+    expect(document.querySelectorAll('.tk-command-palette__option')[0]?.className).toContain(
+      'is-selected',
+    );
+
+    dispatchKey({ key: 'ArrowUp' });
+    dispatchKey({ key: 'Enter' });
+
+    expect(onNavigate).toHaveBeenCalledWith({ type: 'page', selector: '.navlink-reports' });
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+  });
+
+  it('closes on Escape without navigating and traps Tab while open', () => {
+    const { onNavigate } = renderPalette();
+    openPalette();
+
+    const tabEvent = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true });
+    act(() => {
+      window.dispatchEvent(tabEvent);
+    });
+    expect(tabEvent.defaultPrevented).toBe(true);
+    expect(document.querySelector('[role="dialog"]')).not.toBeNull();
+
+    dispatchKey({ key: 'Escape' });
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(onNavigate).not.toHaveBeenCalled();
+  });
+
+  it('removes the global shortcut listener when unmounted', () => {
+    const { getDestinations } = renderPalette();
+    act(() => root.unmount());
+
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true }));
+
+    expect(getDestinations).not.toHaveBeenCalled();
+    root = createRoot(container);
+  });
+});

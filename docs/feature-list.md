@@ -15,6 +15,9 @@ Make the navigation tab names (Budget, Reports, etc) and their padding smaller a
 ## Adjust Scrollbars Size
 Choose between smaller and cleaner scrollbars across the application.
 
+## Command Palette
+Quickly navigate to pages, accounts, budget categories, and reports with Ctrl+K (Cmd+K on macOS).
+
 ## Emphasize Accounts Needing Import
 Adds an underline to account names in the sidebar that have transactions to be imported. Hovering over the account name will display the number of transactions waiting to be imported.
 

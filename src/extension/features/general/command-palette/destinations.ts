@@ -1,0 +1,143 @@
+import type {
+  AccountSource,
+  CategoryGroupSource,
+  CommandDestination,
+  DestinationSources,
+  PageSource,
+  ReportSource,
+} from './types';
+
+function createDestination(
+  destination: Omit<CommandDestination, 'searchText'>,
+): CommandDestination {
+  return {
+    ...destination,
+    searchText: `${destination.name} ${destination.context} ${destination.kind}`,
+  };
+}
+
+function sourceOrder<T extends { order?: number }>(source: T, fallback: number) {
+  return source.order ?? fallback;
+}
+
+function buildPages(pages: PageSource[]) {
+  return pages.map((page, index) =>
+    createDestination({
+      id: `page:${page.id}`,
+      kind: 'page',
+      name: page.name,
+      context: 'Page',
+      target: { type: 'page', selector: page.selector },
+      order: sourceOrder(page, index),
+    }),
+  );
+}
+
+function buildAccounts(accounts: AccountSource[]) {
+  return accounts
+    .filter(({ isClosed, isVisible = true, name }) => !isClosed && isVisible && name.trim())
+    .map((account, index) =>
+      createDestination({
+        id: `account:${account.id}`,
+        kind: 'account',
+        name: account.name.trim(),
+        context: 'Account',
+        target: { type: 'account', accountId: account.id },
+        order: sourceOrder(account, index),
+      }),
+    );
+}
+
+function validCategoryGroup(group: CategoryGroupSource) {
+  return (
+    !group.isTombstone && !group.isHidden && (!group.isInternal || Boolean(group.isDebtPayment))
+  );
+}
+
+function buildCategories(categoryGroups: CategoryGroupSource[]) {
+  const destinations: CommandDestination[] = [];
+  const sortedGroups = [...categoryGroups].sort(
+    (left, right) => (left.sortOrder ?? 0) - (right.sortOrder ?? 0),
+  );
+
+  sortedGroups.filter(validCategoryGroup).forEach((group, groupIndex) => {
+    const sortedCategories = [...group.categories].sort(
+      (left, right) => (left.sortOrder ?? 0) - (right.sortOrder ?? 0),
+    );
+
+    sortedCategories.forEach((category, categoryIndex) => {
+      const isVisibleInternalCategory = group.isDebtPayment && category.isInternal;
+      if (
+        category.isTombstone ||
+        (category.isInternal && !isVisibleInternalCategory) ||
+        !category.name.trim()
+      ) {
+        return;
+      }
+
+      destinations.push(
+        createDestination({
+          id: `category:${category.id}`,
+          kind: 'category',
+          name: category.name.trim(),
+          context: group.name,
+          target: {
+            type: 'category',
+            categoryId: category.id,
+            categoryGroupId: group.id,
+            categoryGroupName: group.name,
+          },
+          order: groupIndex * 10000 + categoryIndex,
+        }),
+      );
+    });
+  });
+
+  return destinations;
+}
+
+function buildNativeReports(reports: ReportSource[]) {
+  return reports
+    .filter((report): report is ReportSource & { routeName: string } => Boolean(report.routeName))
+    .map((report, index) =>
+      createDestination({
+        id: `native-report:${report.id}`,
+        kind: 'report',
+        name: report.name,
+        context: 'YNAB Report',
+        target: { type: 'native-report', routeName: report.routeName },
+        order: sourceOrder(report, index),
+      }),
+    );
+}
+
+function buildToolkitReports(reports: ReportSource[]) {
+  return reports
+    .filter((report): report is ReportSource & { reportKey: string } => Boolean(report.reportKey))
+    .map((report, index) =>
+      createDestination({
+        id: `toolkit-report:${report.id}`,
+        kind: 'report',
+        name: report.name,
+        context: 'Toolkit Report',
+        target: { type: 'toolkit-report', reportKey: report.reportKey },
+        order: 10000 + sourceOrder(report, index),
+      }),
+    );
+}
+
+export function buildCommandDestinations({
+  pages = [],
+  accounts = [],
+  categoryGroups = [],
+  nativeReports = [],
+  toolkitReports = [],
+}: DestinationSources): CommandDestination[] {
+  return [
+    ...buildPages(pages),
+    ...buildAccounts(accounts),
+    ...buildCategories(categoryGroups),
+    ...buildNativeReports(nativeReports),
+    ...buildToolkitReports(toolkitReports),
+  ];
+}
