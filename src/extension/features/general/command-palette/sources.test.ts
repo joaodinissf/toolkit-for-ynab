@@ -36,6 +36,26 @@ describe('command palette DOM sources', () => {
     ).toEqual(['checking']);
   });
 
+  it('lets the model layer supply accounts whose DOM rows are hidden', () => {
+    document.body.innerHTML = `
+      <div style="display: none">
+        <a class="nav-account-row" data-account-id="checking"><span class="nav-account-name">Checking</span></a>
+      </div>
+    `;
+    const accountsCollection = {
+      getOnBudgetAccounts: () => [{ entityId: 'checking', accountName: 'Checking' }],
+      getTrackingAccounts: () => [],
+      getLoanAccounts: () => [],
+      getClosedAccounts: () => [],
+    };
+
+    const offered = collectAccountSources(document, accountsCollection as any).filter(
+      ({ isClosed, isVisible }) => !isClosed && isVisible,
+    );
+
+    expect(offered.map(({ id }) => id)).toEqual(['checking']);
+  });
+
   it('appends open model-layer accounts missing from the sidebar DOM', () => {
     document.body.innerHTML = `
       <a class="nav-account-row" data-account-id="checking"><span class="nav-account-name">Checking</span></a>

@@ -22,23 +22,30 @@ function buildAddTransactionStage(destinations: CommandDestination[]): CommandDe
     name: 'New transaction (All Accounts)',
     context: 'Add Transaction ›',
     target: { type: 'add-transaction' },
-    searchText: 'New transaction All Accounts',
+    searchText: 'New transaction All Accounts Add Transaction',
     order: 0,
   };
 
   const accountEntries = destinations
-    .filter((destination) => destination.target.type === 'account')
-    .map((destination, index): CommandDestination => {
-      const accountId = destination.target.type === 'account' ? destination.target.accountId : '';
-      return {
-        ...destination,
-        id: `action:add-transaction:${accountId}`,
+    .filter(
+      (
+        destination,
+      ): destination is CommandDestination & { target: { type: 'account'; accountId: string } } =>
+        destination.target.type === 'account',
+    )
+    .map(
+      (destination, index): CommandDestination => ({
+        id: `action:add-transaction:${destination.target.accountId}`,
         kind: 'action',
+        name: destination.name,
         context: 'Add Transaction ›',
-        target: { type: 'add-transaction', accountId },
+        target: { type: 'add-transaction', accountId: destination.target.accountId },
+        // Fresh search text: the root entry's searchText mentions "Account",
+        // not this stage's visible context.
+        searchText: `${destination.name} Add Transaction account`,
         order: index + 1,
-      };
-    });
+      }),
+    );
 
   return [allAccounts, ...accountEntries];
 }
@@ -62,6 +69,16 @@ export function CommandPaletteOverlay({ getDestinations, onNavigate }: CommandPa
   const [selectedIndex, setSelectedIndex] = React.useState(0);
   const inputRef = React.useRef<HTMLInputElement>(null);
   const previousFocusRef = React.useRef<HTMLElement | null>(null);
+  const lastMousePositionRef = React.useRef<{ x: number; y: number } | null>(null);
+  // Source of truth for the keyboard listener (registered once): a burst of key
+  // events must accumulate here without waiting for React to commit. Kept in sync
+  // by setSelection and resetSelection, never overwritten from render state.
+  const selectedIndexRef = React.useRef(0);
+
+  const resetSelection = React.useCallback(() => {
+    selectedIndexRef.current = 0;
+    setSelectedIndex(0);
+  }, []);
   const stageDestinations = React.useMemo(
     () => (stage === 'root' ? destinations : buildAddTransactionStage(destinations)),
     [destinations, stage],
@@ -70,18 +87,35 @@ export function CommandPaletteOverlay({ getDestinations, onNavigate }: CommandPa
     () => searchDestinations(query, stageDestinations),
     [stageDestinations, query],
   );
+  // Read by the keydown listener, which is registered once and must see the
+  // latest results even before React re-renders after a burst of key events.
+  const filteredDestinationsRef = React.useRef(filteredDestinations);
+  filteredDestinationsRef.current = filteredDestinations;
 
-  const setSelection = React.useCallback(
-    (nextIndex: number) => {
-      const resultCount = filteredDestinations.length;
-      setSelectedIndex(resultCount === 0 ? 0 : (nextIndex + resultCount) % resultCount);
-    },
-    [filteredDestinations],
+  // Both helpers drive selection through selectedIndexRef so a burst of key
+  // events (repeat, or several before React commits) accumulates correctly and
+  // the keydown listener — registered once — always reads the latest index.
+  const setSelection = React.useCallback((nextIndex: number) => {
+    const resultCount = filteredDestinationsRef.current.length;
+    const boundedIndex = resultCount === 0 ? 0 : (nextIndex + resultCount) % resultCount;
+    selectedIndexRef.current = boundedIndex;
+    setSelectedIndex(boundedIndex);
+  }, []);
+
+  const moveSelection = React.useCallback(
+    (delta: number) => setSelection(selectedIndexRef.current + delta),
+    [setSelection],
   );
 
-  const closePalette = React.useCallback(() => {
+  const closePalette = React.useCallback((restoreFocus = true) => {
     setIsOpen(false);
     setStage('root');
+
+    // Restoring focus is only right on cancel; after deliberate navigation the
+    // destination (e.g. a new transaction row) owns focus.
+    if (!restoreFocus) {
+      return;
+    }
 
     const previousFocus = previousFocusRef.current;
     window.requestAnimationFrame(() => {
@@ -97,9 +131,9 @@ export function CommandPaletteOverlay({ getDestinations, onNavigate }: CommandPa
     setDestinations(getDestinations());
     setStage('root');
     setQuery('');
-    setSelectedIndex(0);
+    resetSelection();
     setIsOpen(true);
-  }, [getDestinations]);
+  }, [getDestinations, resetSelection]);
 
   const activateDestination = React.useCallback(
     (destination: CommandDestination) => {
@@ -108,11 +142,11 @@ export function CommandPaletteOverlay({ getDestinations, onNavigate }: CommandPa
       if (destination.target.type === 'add-transaction' && stage === 'root') {
         setStage('addTransaction');
         setQuery('');
-        setSelectedIndex(0);
+        resetSelection();
         return;
       }
 
-      closePalette();
+      closePalette(false);
       onNavigate(destination.target);
     },
     [closePalette, onNavigate, stage],
@@ -148,9 +182,22 @@ export function CommandPaletteOverlay({ getDestinations, onNavigate }: CommandPa
       // event.code — on macOS Option+digit composes characters, so event.key is
       // unusable. (Firefox on Linux reserves Alt+digit for tab switching; arrows
       // and Enter remain the fallback there.)
-      if (event.altKey && /^Digit[1-9]$/.test(event.code)) {
+      // ctrl/meta excluded: Windows reports AltGr as Ctrl+Alt, and AltGr+digit
+      // types real characters ([, {, @) on European layouts.
+      // shift excluded too: macOS Option+Shift+digit composes characters (€, ™…).
+      if (
+        event.altKey &&
+        !event.shiftKey &&
+        !event.ctrlKey &&
+        !event.metaKey &&
+        /^Digit[1-9]$/.test(event.code)
+      ) {
         consumeKeyboardEvent(event);
-        const destination = filteredDestinations[Number(event.code.charAt(5)) - 1];
+        // A held key must not activate through stages (e.g. into the account picker).
+        if (event.repeat) {
+          return;
+        }
+        const destination = filteredDestinationsRef.current[Number(event.code.charAt(5)) - 1];
         if (destination) {
           activateDestination(destination);
         }
@@ -164,7 +211,7 @@ export function CommandPaletteOverlay({ getDestinations, onNavigate }: CommandPa
           if (stage === 'addTransaction') {
             setStage('root');
             setQuery('');
-            setSelectedIndex(0);
+            resetSelection();
           } else {
             closePalette();
           }
@@ -176,15 +223,19 @@ export function CommandPaletteOverlay({ getDestinations, onNavigate }: CommandPa
           break;
         case 'ArrowDown':
           consumeKeyboardEvent(event);
-          setSelection(selectedIndex + 1);
+          moveSelection(1);
           break;
         case 'ArrowUp':
           consumeKeyboardEvent(event);
-          setSelection(selectedIndex - 1);
+          moveSelection(-1);
           break;
         case 'Enter': {
           consumeKeyboardEvent(event);
-          const destination = filteredDestinations[selectedIndex];
+          // A held Enter must not activate through stages.
+          if (event.repeat) {
+            break;
+          }
+          const destination = filteredDestinationsRef.current[selectedIndexRef.current];
           if (destination) {
             activateDestination(destination);
           }
@@ -198,11 +249,10 @@ export function CommandPaletteOverlay({ getDestinations, onNavigate }: CommandPa
   }, [
     activateDestination,
     closePalette,
-    filteredDestinations,
     isOpen,
+    moveSelection,
     openPalette,
-    selectedIndex,
-    setSelection,
+    resetSelection,
     stage,
   ]);
 
@@ -318,7 +368,16 @@ export function CommandPaletteOverlay({ getDestinations, onNavigate }: CommandPa
                     type="button"
                     role="option"
                     aria-selected={selectedIndex === index}
-                    onMouseEnter={() => setSelection(index)}
+                    onMouseMove={(event) => {
+                      // Ignore the synthetic hover browsers fire when keyboard
+                      // scrolling slides a row under the stationary cursor.
+                      const last = lastMousePositionRef.current;
+                      if (last && last.x === event.clientX && last.y === event.clientY) {
+                        return;
+                      }
+                      lastMousePositionRef.current = { x: event.clientX, y: event.clientY };
+                      setSelection(index);
+                    }}
                     onMouseDown={(event) => event.preventDefault()}
                     onClick={() => activateDestination(destination)}
                   >
@@ -341,7 +400,7 @@ export function CommandPaletteOverlay({ getDestinations, onNavigate }: CommandPa
         <div className="tk-command-palette__footer" aria-hidden="true">
           <span>↑↓ Navigate</span>
           <span>↵ Open</span>
-          <span>Esc Close</span>
+          <span>{stage === 'addTransaction' ? 'Esc Back' : 'Esc Close'}</span>
         </div>
       </div>
     </div>

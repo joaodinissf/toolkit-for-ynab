@@ -91,7 +91,7 @@ describe('CommandPaletteNavigator', () => {
     toolkitTab.click = jest.fn();
     const reflectTab = document.querySelector<HTMLElement>('button:not([data-report-key])')!;
     reflectTab.click = jest.fn();
-    const navigator = new CommandPaletteNavigator();
+    const navigator = new CommandPaletteNavigator({ isCurrentRouteReportPage: () => true });
 
     navigator.activate({ type: 'reflect-tab', tabLabel: 'Net Worth' });
     jest.runAllTimers();
@@ -101,9 +101,39 @@ describe('CommandPaletteNavigator', () => {
     expect(toolkitTab.click).not.toHaveBeenCalled();
   });
 
+  it('waits for the report route and skips hidden decoys before clicking a Reflect tab', () => {
+    document.body.innerHTML = `
+      <li class="navlink-reports"><a href="#"></a></li>
+      <div style="display: none"><button>Net Worth</button></div>
+    `;
+    const decoy = document.querySelector<HTMLElement>('button')!;
+    decoy.click = jest.fn();
+    let onReportRoute = false;
+    const navigator = new CommandPaletteNavigator({
+      isCurrentRouteReportPage: () => onReportRoute,
+    });
+
+    navigator.activate({ type: 'reflect-tab', tabLabel: 'Net Worth' });
+    // Off the report route and only a hidden same-label button exists: no click,
+    // still polling.
+    jest.advanceTimersByTime(200);
+    expect(decoy.click).not.toHaveBeenCalled();
+    expect(jest.getTimerCount()).toBe(1);
+
+    // Route settles and the real, visible tab renders.
+    onReportRoute = true;
+    document.body.insertAdjacentHTML('beforeend', '<button>Net Worth</button>');
+    const tab = document.querySelectorAll<HTMLElement>('button')[1];
+    tab.click = jest.fn();
+    jest.advanceTimersByTime(50);
+
+    expect(tab.click).toHaveBeenCalled();
+    expect(decoy.click).not.toHaveBeenCalled();
+  });
+
   it('retries until the Reflect tab renders', () => {
     document.body.innerHTML = `<li class="navlink-reports"><a href="#"></a></li>`;
-    const navigator = new CommandPaletteNavigator();
+    const navigator = new CommandPaletteNavigator({ isCurrentRouteReportPage: () => true });
 
     navigator.activate({ type: 'reflect-tab', tabLabel: 'Age of Money' });
     jest.advanceTimersByTime(0);
@@ -127,13 +157,33 @@ describe('CommandPaletteNavigator', () => {
     accountLink.click = jest.fn();
     const addButton = document.querySelector<HTMLElement>('button.add-transaction')!;
     addButton.click = jest.fn();
-    const navigator = new CommandPaletteNavigator();
+    const navigator = new CommandPaletteNavigator({
+      getSelectedAccountId: () => 'checking',
+    });
 
     navigator.activate({ type: 'add-transaction', accountId: 'checking' });
     jest.runAllTimers();
 
     expect(accountLink.click).toHaveBeenCalled();
     expect(addButton.click).toHaveBeenCalled();
+  });
+
+  it('does not click the origin register button before the target register is selected', () => {
+    document.body.innerHTML = `
+      <div class="nav-account-row" data-account-id="target"><a href="#"></a></div>
+      <button class="add-transaction">Add Transaction</button>
+    `;
+    const addButton = document.querySelector<HTMLElement>('button.add-transaction')!;
+    addButton.click = jest.fn();
+    const navigator = new CommandPaletteNavigator({
+      // The transition never completes: the origin register stays selected.
+      getSelectedAccountId: () => 'origin',
+    });
+
+    navigator.activate({ type: 'add-transaction', accountId: 'target' });
+    jest.runAllTimers();
+
+    expect(addButton.click).not.toHaveBeenCalled();
   });
 
   it('opens a new transaction from All Accounts when no account is chosen', () => {
@@ -145,7 +195,10 @@ describe('CommandPaletteNavigator', () => {
     navLink.click = jest.fn();
     const addButton = document.querySelector<HTMLElement>('button.add-transaction')!;
     addButton.click = jest.fn();
-    const navigator = new CommandPaletteNavigator();
+    const navigator = new CommandPaletteNavigator({
+      getSelectedAccountId: () => null,
+      isCurrentRouteAccountsPage: () => true,
+    });
 
     navigator.activate({ type: 'add-transaction' });
     jest.runAllTimers();
@@ -154,9 +207,48 @@ describe('CommandPaletteNavigator', () => {
     expect(addButton.click).toHaveBeenCalled();
   });
 
+  it('falls back to the router when the matching account row is hidden', () => {
+    document.body.innerHTML = `
+      <div style="display: none">
+        <div class="nav-account-row" data-account-id="checking"><a href="#"></a></div>
+      </div>
+    `;
+    const hiddenRowLink = document.querySelector<HTMLElement>('.nav-account-row a')!;
+    hiddenRowLink.click = jest.fn();
+    const transitionTo = jest.fn();
+    const navigator = new CommandPaletteNavigator({
+      getRouter: () => ({ currentRouteName: 'budget.index', transitionTo }),
+      getAccountsSelectRoute: () => 'accounts.select',
+    });
+
+    navigator.activate({ type: 'account', accountId: 'checking' });
+
+    expect(hiddenRowLink.click).not.toHaveBeenCalled();
+    expect(transitionTo).toHaveBeenCalledWith('accounts.select', 'checking');
+  });
+
+  it('tears down the Toolkit Reports overlay before router-fallback account navigation', () => {
+    document.body.innerHTML = `
+      <li class="tk-react-reports-link active"><a href="#"></a></li>
+      <li class="navlink-accounts"><a href="#"></a></li>
+    `;
+    const accountsNavLink = document.querySelector<HTMLElement>('.navlink-accounts a')!;
+    accountsNavLink.click = jest.fn();
+    const transitionTo = jest.fn();
+    const navigator = new CommandPaletteNavigator({
+      getRouter: () => ({ currentRouteName: 'budget.index', transitionTo }),
+      getAccountsSelectRoute: () => 'accounts.select',
+    });
+
+    navigator.activate({ type: 'account', accountId: 'collapsed-account' });
+
+    expect(accountsNavLink.click).toHaveBeenCalled();
+    expect(transitionTo).toHaveBeenCalledWith('accounts.select', 'collapsed-account');
+  });
+
   it('cancels pending Reflect tab polling when destroyed', () => {
     document.body.innerHTML = `<li class="navlink-reports"><a href="#"></a></li>`;
-    const navigator = new CommandPaletteNavigator();
+    const navigator = new CommandPaletteNavigator({ isCurrentRouteReportPage: () => true });
 
     navigator.activate({ type: 'reflect-tab', tabLabel: 'Age of Money' });
     expect(jest.getTimerCount()).toBe(1);

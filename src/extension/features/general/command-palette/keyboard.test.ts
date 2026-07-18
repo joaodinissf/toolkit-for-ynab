@@ -22,10 +22,14 @@ describe('command palette keyboard helpers', () => {
     );
   });
 
-  it('matches on the physical key for non-Latin keyboard layouts', () => {
+  it('matches on the physical key only for non-Latin keyboard layouts', () => {
     expect(isCommandPaletteShortcut(keyboardEvent({ metaKey: true, key: 'л' }), true)).toBe(true);
     expect(
       isCommandPaletteShortcut(keyboardEvent({ ctrlKey: true, key: 'j', code: 'KeyJ' }), false),
+    ).toBe(false);
+    // Colemak/Dvorak: physical K types another Latin letter — must NOT trigger.
+    expect(
+      isCommandPaletteShortcut(keyboardEvent({ ctrlKey: true, key: 'e', code: 'KeyK' }), false),
     ).toBe(false);
   });
 

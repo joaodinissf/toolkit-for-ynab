@@ -1,6 +1,11 @@
 import { getRouter } from 'toolkit/extension/utils/ember';
 import { setToolkitStorageKey } from 'toolkit/extension/utils/toolkit';
-import { isCurrentRouteBudgetPage } from 'toolkit/extension/utils/ynab';
+import {
+  getAccountsService,
+  isCurrentRouteAccountsPage,
+  isCurrentRouteBudgetPage,
+  isCurrentRouteReportPage,
+} from 'toolkit/extension/utils/ynab';
 import {
   ACTIVE_REPORT_KEY,
   TOOLKIT_REPORTS_NAVLINK_CLASS,
@@ -18,14 +23,20 @@ const CATEGORY_HIGHLIGHT_DURATION = 2000;
 interface NavigationDependencies {
   getRouter: typeof getRouter;
   getAccountsSelectRoute: () => string;
+  getSelectedAccountId: () => string | null;
+  isCurrentRouteAccountsPage: typeof isCurrentRouteAccountsPage;
   isCurrentRouteBudgetPage: typeof isCurrentRouteBudgetPage;
+  isCurrentRouteReportPage: () => boolean;
   setToolkitStorageKey: typeof setToolkitStorageKey;
 }
 
 const defaultDependencies: NavigationDependencies = {
   getRouter,
   getAccountsSelectRoute: () => ynab.constants.RouteNames.AccountsSelect,
+  getSelectedAccountId: () => getAccountsService()?.selectedAccountId ?? null,
+  isCurrentRouteAccountsPage,
   isCurrentRouteBudgetPage,
+  isCurrentRouteReportPage: () => Boolean(isCurrentRouteReportPage()),
   setToolkitStorageKey,
 };
 
@@ -112,9 +123,11 @@ function isCategoryFilterHidden(element: HTMLElement) {
 function findReflectTab(tabLabel: string) {
   return Array.from(document.querySelectorAll<HTMLElement>('button')).find(
     (button) =>
+      button.textContent?.trim() === tabLabel &&
       !button.dataset.reportKey &&
       !button.closest('[data-report-key]') &&
-      button.textContent?.trim() === tabLabel,
+      // Never click a hidden decoy (e.g. outgoing-page leftovers).
+      !hasHiddenAncestor(button),
   );
 }
 
@@ -158,17 +171,30 @@ export class CommandPaletteNavigator {
       case 'toolkit-report':
         this.navigateToToolkitReport(target.reportKey);
         break;
-      case 'add-transaction':
+      case 'add-transaction': {
         // Navigate to the chosen register (or All Accounts) and click YNAB's own
         // Add Transaction button; YNAB creates the row and focuses its first
         // field, and single-account registers pre-populate the account.
-        if (target.accountId) {
-          this.navigateToAccount(target.accountId);
+        const { accountId } = target;
+        if (accountId) {
+          this.navigateToAccount(accountId);
         } else {
           clickNavigationElement(document.querySelector<HTMLElement>('.navlink-accounts'));
         }
-        this.clickWhenRendered(() => document.querySelector<HTMLElement>('button.add-transaction'));
+        // The origin register's own button would satisfy an unguarded query
+        // before the transition completes, adding the transaction to the wrong
+        // account — wait until the target register is the selected one.
+        this.clickWhenRendered(() => {
+          const onTargetRegister = accountId
+            ? this.dependencies.getSelectedAccountId() === accountId
+            : this.dependencies.isCurrentRouteAccountsPage() &&
+              !this.dependencies.getSelectedAccountId();
+          return onTargetRegister
+            ? document.querySelector<HTMLElement>('button.add-transaction')
+            : null;
+        });
         break;
+      }
     }
   }
 
@@ -178,11 +204,21 @@ export class CommandPaletteNavigator {
     const row = document.querySelector<HTMLElement>(
       `.nav-account-row[data-account-id="${escapeSelectorValue(accountId)}"]`,
     );
-    if (!clickNavigationElement(row)) {
-      this.dependencies
-        .getRouter()
-        ?.transitionTo(this.dependencies.getAccountsSelectRoute(), accountId);
+    // A CSS-hidden row (e.g. collapsed sidebar) would click as a false success;
+    // treat it as absent so the router fallback below still runs.
+    if (row && !hasHiddenAncestor(row) && clickNavigationElement(row)) {
+      return;
     }
+
+    // The Toolkit Reports overlay only tears down on nav clicks, never on route
+    // changes — click through the Accounts navlink first so the register isn't
+    // left hidden underneath it.
+    if (document.querySelector(`.${TOOLKIT_REPORTS_NAVLINK_CLASS}.active`)) {
+      clickNavigationElement(document.querySelector<HTMLElement>('.navlink-accounts'));
+    }
+    this.dependencies
+      .getRouter()
+      ?.transitionTo(this.dependencies.getAccountsSelectRoute(), accountId);
   }
 
   destroy() {
@@ -191,26 +227,33 @@ export class CommandPaletteNavigator {
   }
 
   private navigateToToolkitReport(reportKey: string) {
-    this.dependencies.setToolkitStorageKey(ACTIVE_REPORT_KEY, reportKey);
-
     const renderedReport = document.querySelector<HTMLElement>(
       `[data-report-key="${escapeSelectorValue(reportKey)}"]`,
     );
+    const navLink = document.querySelector<HTMLElement>(`.${TOOLKIT_REPORTS_NAVLINK_CLASS}`);
+    if (!renderedReport && !navLink) {
+      // Nothing to click — don't silently change the persisted default tab.
+      return;
+    }
+
+    this.dependencies.setToolkitStorageKey(ACTIVE_REPORT_KEY, reportKey);
     if (renderedReport) {
       renderedReport.click();
       return;
     }
 
-    clickNavigationElement(
-      document.querySelector<HTMLElement>(`.${TOOLKIT_REPORTS_NAVLINK_CLASS}`),
-    );
+    clickNavigationElement(navLink);
   }
 
   private navigateToReflectTab(tabLabel: string) {
     // Clicking the navlink is idempotent when already on Reflect and also tears
     // down the Toolkit Reports overlay when that is what's on screen.
     clickNavigationElement(document.querySelector<HTMLElement>('.navlink-reports'));
-    this.clickWhenRendered(() => findReflectTab(tabLabel));
+    // Route-gated: a same-label button elsewhere (e.g. a budget category named
+    // "Net Worth") must not be clicked while the transition is still in flight.
+    this.clickWhenRendered(() =>
+      this.dependencies.isCurrentRouteReportPage() ? findReflectTab(tabLabel) : null,
+    );
   }
 
   // Polls for an element that renders after navigation and clicks it once found;

@@ -3,13 +3,15 @@
 }
 
 .tk-command-palette {
+  --tk-command-palette-top-offset: clamp(3rem, 14vh, 9rem);
+
   position: fixed;
   inset: 0;
   z-index: 2147483647;
   display: flex;
   justify-content: center;
   align-items: flex-start;
-  padding: clamp(3rem, 14vh, 9rem) 1rem 1rem;
+  padding: var(--tk-command-palette-top-offset) 1rem 1rem;
   background: var(--tk-modal-backdrop, rgba(0, 0, 0, 0.55));
   color: var(--labelPrimary, var(--tk-default-font-color, #222));
   font-family: inherit;
@@ -25,7 +27,10 @@
 
 .tk-command-palette__dialog {
   width: min(44rem, 100%);
-  max-height: min(42rem, calc(100vh - 5rem));
+  /* Subtract the real top offset (it is responsive, up to 9rem) plus bottom
+     breathing room, so the footer can never run off-screen; the results list
+     scrolls internally instead. */
+  max-height: min(42rem, calc(100vh - var(--tk-command-palette-top-offset) - 2rem));
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -175,11 +180,11 @@
 
 @media (max-width: 35rem) {
   .tk-command-palette {
-    padding-top: 1rem;
+    --tk-command-palette-top-offset: 1rem;
   }
 
   .tk-command-palette__dialog {
-    max-height: calc(100vh - 2rem);
+    max-height: calc(100vh - var(--tk-command-palette-top-offset) - 1rem);
   }
 
   .tk-command-palette__shortcut,

@@ -17,9 +17,11 @@ export function isCommandPaletteShortcut(
   event: Pick<KeyboardEvent, 'altKey' | 'code' | 'ctrlKey' | 'key' | 'metaKey' | 'shiftKey'>,
   isMac = isMacPlatform(),
 ) {
-  // event.code identifies the physical key on non-Latin keyboard layouts where
-  // event.key is not "k".
-  const isKKey = event.code === 'KeyK' || event.key?.toLocaleLowerCase() === 'k';
+  // Trust the logical key; fall back to the physical position only when the
+  // layout types a non-Latin character there (e.g. Cyrillic "л"), so Latin
+  // layouts that move K (Dvorak, Colemak) keep their own shortcuts.
+  const key = event.key ?? '';
+  const isKKey = key.toLowerCase() === 'k' || (event.code === 'KeyK' && !/^[a-z]$/i.test(key));
   if (!isKKey || event.altKey || event.shiftKey) {
     return false;
   }

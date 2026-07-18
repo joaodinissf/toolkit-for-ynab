@@ -185,6 +185,71 @@ describe('CommandPaletteOverlay', () => {
     expect(document.querySelector('[role="dialog"]')).toBeNull();
   });
 
+  it('advances once per arrow event even when events land before a re-render', () => {
+    renderPalette();
+    openPalette();
+
+    act(() => {
+      for (let press = 0; press < 3; press += 1) {
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+      }
+    });
+
+    expect(document.querySelectorAll('.tk-command-palette__option')[3]?.className).toContain(
+      'is-selected',
+    );
+  });
+
+  it('activates the arrowed-to result when several arrows and Enter land before a re-render', () => {
+    const { onNavigate } = renderPalette();
+    openPalette();
+
+    act(() => {
+      for (let press = 0; press < 2; press += 1) {
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+      }
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    });
+
+    // options = [Add Transaction, Budget, All Accounts, Reflect]; two downs from
+    // index 0 → All Accounts. A stale-closure Enter would instead act on index 0.
+    expect(onNavigate).toHaveBeenCalledWith({ type: 'page', selector: '.navlink-accounts' });
+  });
+
+  it('ignores auto-repeated Enter and Alt+digit so a held key cannot chain stages', () => {
+    const { onNavigate } = renderPalette();
+    openPalette();
+
+    dispatchKey({ key: 'Enter' });
+    dispatchKey({ key: 'Enter', repeat: true });
+
+    expect(onNavigate).not.toHaveBeenCalled();
+    expect(document.querySelector('[role="dialog"]')).not.toBeNull();
+
+    dispatchKey({ altKey: true, code: 'Digit1', key: '1', repeat: true });
+    expect(onNavigate).not.toHaveBeenCalled();
+  });
+
+  it('ignores Alt+Shift+digit so composed characters type instead of navigating', () => {
+    const { onNavigate } = renderPalette();
+    openPalette();
+
+    dispatchKey({ altKey: true, shiftKey: true, code: 'Digit2', key: '€' });
+
+    expect(onNavigate).not.toHaveBeenCalled();
+    expect(document.querySelector('[role="dialog"]')).not.toBeNull();
+  });
+
+  it('ignores AltGr (Ctrl+Alt) digit combos so European layouts can type characters', () => {
+    const { onNavigate } = renderPalette();
+    openPalette();
+
+    dispatchKey({ altKey: true, ctrlKey: true, code: 'Digit3', key: '{' });
+
+    expect(onNavigate).not.toHaveBeenCalled();
+    expect(document.querySelector('[role="dialog"]')).not.toBeNull();
+  });
+
   it('ignores Alt+digit beyond the result count and lets plain digits type', () => {
     const { onNavigate } = renderPalette();
     openPalette();

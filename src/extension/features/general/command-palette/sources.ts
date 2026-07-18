@@ -40,7 +40,11 @@ function getPageIdentity(element: HTMLElement, index: number) {
 
   return {
     id: stableClass ?? `primary-${index}`,
-    selector: stableClass ? `.nav-main .${stableClass}` : `.nav-main > li:nth-child(${index + 1})`,
+    // nth-of-type: the index comes from a li-only NodeList, and :nth-child
+    // would miscount if .nav-main ever contains non-li children.
+    selector: stableClass
+      ? `.nav-main .${stableClass}`
+      : `.nav-main > li:nth-of-type(${index + 1})`,
   };
 }
 
@@ -86,14 +90,15 @@ export function collectAccountSources(
         return;
       }
 
-      seenAccountIds.add(id);
-      accounts.push({
-        id,
-        name,
-        isClosed: Boolean(element.closest('.closed, [data-closed="true"]')),
-        isVisible: isElementVisible(element),
-        order: index,
-      });
+      const isClosed = Boolean(element.closest('.closed, [data-closed="true"]'));
+      const isVisible = isElementVisible(element);
+      // Only offered rows claim their id: a present-but-hidden row (e.g. the
+      // whole sidebar CSS-collapsed) must not block the model-layer fallback
+      // below from supplying a navigable entry.
+      if (isVisible && !isClosed) {
+        seenAccountIds.add(id);
+      }
+      accounts.push({ id, name, isClosed, isVisible, order: index });
     });
 
   // Accounts inside collapsed sidebar sections have no rendered row; append them
@@ -159,7 +164,9 @@ export function collectCommandDestinations(documentRef = document): CommandDesti
     categoryGroups: collectCategoryGroupSources(),
     // The five Reflect tabs. YNAB's legacy report route constants no longer exist
     // at runtime (verified 2026-07-18), so these navigate by clicking the tab
-    // whose label matches.
+    // whose label matches. Hardcoded English labels are safe: YNAB ships an
+    // English-only UI (the old "localized YNAB" was this toolkit's own string
+    // patching, removed in 2021).
     nativeReports: [
       { id: 'reflect-spending-breakdown', name: 'Spending Breakdown' },
       { id: 'reflect-spending-trends', name: 'Spending Trends' },
