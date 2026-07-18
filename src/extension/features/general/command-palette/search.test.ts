@@ -20,6 +20,7 @@ describe('searchDestinations', () => {
 
   it('groups an empty query by kind using source order', () => {
     expect(searchDestinations('', destinations).map(({ id }) => id)).toEqual([
+      'action:add-transaction',
       'page:budget',
       'account:checking',
       'category:rent',

@@ -57,7 +57,9 @@ describe('CommandPaletteOverlay', () => {
 
     expect(getDestinations).toHaveBeenCalledTimes(1);
     expect(document.querySelector('[role="dialog"]')).not.toBeNull();
-    expect(document.querySelector('.tk-command-palette__option-name')?.textContent).toBe('Budget');
+    expect(document.querySelector('.tk-command-palette__option-name')?.textContent).toBe(
+      'Add Transaction',
+    );
     expect(document.activeElement).toBe(document.querySelector('.tk-command-palette__input'));
   });
 
@@ -110,7 +112,8 @@ describe('CommandPaletteOverlay', () => {
 
     dispatchKey({ key: 'ArrowDown' });
     dispatchKey({ key: 'ArrowDown' });
-    expect(document.querySelectorAll('.tk-command-palette__option')[2]?.className).toContain(
+    dispatchKey({ key: 'ArrowDown' });
+    expect(document.querySelectorAll('.tk-command-palette__option')[3]?.className).toContain(
       'is-selected',
     );
 
@@ -126,6 +129,50 @@ describe('CommandPaletteOverlay', () => {
     expect(document.querySelector('[role="dialog"]')).toBeNull();
   });
 
+  it('runs the two-stage Add Transaction flow', () => {
+    const stageFixture = buildCommandDestinations({
+      pages: [{ id: 'budget', name: 'Budget', selector: '.navlink-budget' }],
+      accounts: [{ id: 'checking', name: 'Checking' }],
+    });
+    const { onNavigate } = renderPalette({ getDestinations: jest.fn(() => stageFixture) });
+    openPalette();
+
+    dispatchKey({ key: 'Enter' });
+
+    expect(onNavigate).not.toHaveBeenCalled();
+    expect(
+      document.querySelector('.tk-command-palette__input')?.getAttribute('placeholder'),
+    ).toContain('Choose an account');
+    const optionNames = Array.from(
+      document.querySelectorAll('.tk-command-palette__option-name'),
+    ).map((option) => option.textContent);
+    expect(optionNames).toEqual(['New transaction (All Accounts)', 'Checking']);
+
+    dispatchKey({ key: 'Escape' });
+    expect(document.querySelector('[role="dialog"]')).not.toBeNull();
+    expect(document.querySelector('.tk-command-palette__option-name')?.textContent).toBe(
+      'Add Transaction',
+    );
+
+    dispatchKey({ key: 'Enter' });
+    dispatchKey({ key: 'ArrowDown' });
+    dispatchKey({ key: 'Enter' });
+
+    expect(onNavigate).toHaveBeenCalledWith({ type: 'add-transaction', accountId: 'checking' });
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+  });
+
+  it('activates the default no-account entry in the Add Transaction stage', () => {
+    const { onNavigate } = renderPalette();
+    openPalette();
+
+    dispatchKey({ key: 'Enter' });
+    dispatchKey({ key: 'Enter' });
+
+    expect(onNavigate).toHaveBeenCalledWith({ type: 'add-transaction' });
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+  });
+
   it('activates the nth result with Alt+digit and renders number hints', () => {
     const { onNavigate } = renderPalette();
     openPalette();
@@ -134,7 +181,7 @@ describe('CommandPaletteOverlay', () => {
 
     dispatchKey({ altKey: true, code: 'Digit3', key: '3' });
 
-    expect(onNavigate).toHaveBeenCalledWith({ type: 'page', selector: '.navlink-reports' });
+    expect(onNavigate).toHaveBeenCalledWith({ type: 'page', selector: '.navlink-accounts' });
     expect(document.querySelector('[role="dialog"]')).toBeNull();
   });
 

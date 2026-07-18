@@ -4,11 +4,44 @@ import { searchDestinations } from './search';
 import type { CommandDestination, DestinationKind, NavigationTarget } from './types';
 
 const KIND_LABELS: Record<DestinationKind, string> = {
+  action: 'Actions',
   page: 'Pages',
   account: 'Accounts',
   category: 'Categories',
   report: 'Reports',
 };
+
+type PaletteStage = 'root' | 'addTransaction';
+
+// The account-picker stage reuses the root stage's account destinations, re-keyed
+// as add-transaction actions, behind a default "no pre-selected account" entry.
+function buildAddTransactionStage(destinations: CommandDestination[]): CommandDestination[] {
+  const allAccounts: CommandDestination = {
+    id: 'action:add-transaction:all-accounts',
+    kind: 'action',
+    name: 'New transaction (All Accounts)',
+    context: 'Add Transaction ›',
+    target: { type: 'add-transaction' },
+    searchText: 'New transaction All Accounts',
+    order: 0,
+  };
+
+  const accountEntries = destinations
+    .filter((destination) => destination.target.type === 'account')
+    .map((destination, index): CommandDestination => {
+      const accountId = destination.target.type === 'account' ? destination.target.accountId : '';
+      return {
+        ...destination,
+        id: `action:add-transaction:${accountId}`,
+        kind: 'action',
+        context: 'Add Transaction ›',
+        target: { type: 'add-transaction', accountId },
+        order: index + 1,
+      };
+    });
+
+  return [allAccounts, ...accountEntries];
+}
 
 interface CommandPaletteOverlayProps {
   getDestinations: () => CommandDestination[];
@@ -23,14 +56,19 @@ function consumeKeyboardEvent(event: KeyboardEvent) {
 
 export function CommandPaletteOverlay({ getDestinations, onNavigate }: CommandPaletteOverlayProps) {
   const [isOpen, setIsOpen] = React.useState(false);
+  const [stage, setStage] = React.useState<PaletteStage>('root');
   const [query, setQuery] = React.useState('');
   const [destinations, setDestinations] = React.useState<CommandDestination[]>([]);
   const [selectedIndex, setSelectedIndex] = React.useState(0);
   const inputRef = React.useRef<HTMLInputElement>(null);
   const previousFocusRef = React.useRef<HTMLElement | null>(null);
+  const stageDestinations = React.useMemo(
+    () => (stage === 'root' ? destinations : buildAddTransactionStage(destinations)),
+    [destinations, stage],
+  );
   const filteredDestinations = React.useMemo(
-    () => searchDestinations(query, destinations),
-    [destinations, query],
+    () => searchDestinations(query, stageDestinations),
+    [stageDestinations, query],
   );
 
   const setSelection = React.useCallback(
@@ -43,6 +81,7 @@ export function CommandPaletteOverlay({ getDestinations, onNavigate }: CommandPa
 
   const closePalette = React.useCallback(() => {
     setIsOpen(false);
+    setStage('root');
 
     const previousFocus = previousFocusRef.current;
     window.requestAnimationFrame(() => {
@@ -56,6 +95,7 @@ export function CommandPaletteOverlay({ getDestinations, onNavigate }: CommandPa
     previousFocusRef.current =
       document.activeElement instanceof HTMLElement ? document.activeElement : null;
     setDestinations(getDestinations());
+    setStage('root');
     setQuery('');
     setSelectedIndex(0);
     setIsOpen(true);
@@ -63,10 +103,19 @@ export function CommandPaletteOverlay({ getDestinations, onNavigate }: CommandPa
 
   const activateDestination = React.useCallback(
     (destination: CommandDestination) => {
+      // The root "Add Transaction" action opens the account-picker stage instead
+      // of navigating; picking an entry there (or any other destination) navigates.
+      if (destination.target.type === 'add-transaction' && stage === 'root') {
+        setStage('addTransaction');
+        setQuery('');
+        setSelectedIndex(0);
+        return;
+      }
+
       closePalette();
       onNavigate(destination.target);
     },
-    [closePalette, onNavigate],
+    [closePalette, onNavigate, stage],
   );
 
   React.useEffect(() => {
@@ -111,7 +160,14 @@ export function CommandPaletteOverlay({ getDestinations, onNavigate }: CommandPa
       switch (event.key) {
         case 'Escape':
           consumeKeyboardEvent(event);
-          closePalette();
+          // From the account-picker stage, Escape steps back before closing.
+          if (stage === 'addTransaction') {
+            setStage('root');
+            setQuery('');
+            setSelectedIndex(0);
+          } else {
+            closePalette();
+          }
           break;
         case 'Tab':
           // Focus trap: the input is the only focus target while open; arrow keys
@@ -147,6 +203,7 @@ export function CommandPaletteOverlay({ getDestinations, onNavigate }: CommandPa
     openPalette,
     selectedIndex,
     setSelection,
+    stage,
   ]);
 
   React.useEffect(() => {
@@ -212,7 +269,11 @@ export function CommandPaletteOverlay({ getDestinations, onNavigate }: CommandPa
             type="text"
             value={query}
             onChange={(event) => setQuery(event.currentTarget.value)}
-            placeholder="Search pages, accounts, categories, and reports…"
+            placeholder={
+              stage === 'addTransaction'
+                ? 'Choose an account for the new transaction…'
+                : 'Search pages, accounts, categories, and reports…'
+            }
             aria-label="Search navigation destinations"
             aria-controls="tk-command-palette-results"
             aria-autocomplete="list"

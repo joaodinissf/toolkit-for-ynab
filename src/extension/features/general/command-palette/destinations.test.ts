@@ -11,7 +11,11 @@ describe('buildCommandDestinations', () => {
       ],
     });
 
-    expect(destinations.map(({ id }) => id)).toEqual(['account:checking', 'account:savings']);
+    expect(destinations.map(({ id }) => id)).toEqual([
+      'action:add-transaction',
+      'account:checking',
+      'account:savings',
+    ]);
   });
 
   it('filters hidden, internal, and tombstoned categories while retaining debt payments', () => {
@@ -52,6 +56,7 @@ describe('buildCommandDestinations', () => {
     });
 
     expect(destinations.map(({ id, context }) => ({ id, context }))).toEqual([
+      { id: 'action:add-transaction', context: 'Action' },
       { id: 'category:visa', context: 'Credit Card Payments' },
       { id: 'category:rent', context: 'Living Costs' },
       { id: 'category:groceries', context: 'Living Costs' },
@@ -66,8 +71,9 @@ describe('buildCommandDestinations', () => {
 
     expect(
       buildCommandDestinations({ ...sources, toolkitReports: [] }).map(({ id }) => id),
-    ).toEqual(['native-report:spending']);
+    ).toEqual(['action:add-transaction', 'native-report:spending']);
     expect(buildCommandDestinations(sources).map(({ id }) => id)).toEqual([
+      'action:add-transaction',
       'native-report:spending',
       'toolkit-report:forecast',
     ]);

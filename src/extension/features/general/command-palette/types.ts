@@ -1,4 +1,4 @@
-export type DestinationKind = 'page' | 'account' | 'category' | 'report';
+export type DestinationKind = 'action' | 'page' | 'account' | 'category' | 'report';
 
 export type NavigationTarget =
   | { type: 'page'; selector: string }
@@ -10,7 +10,8 @@ export type NavigationTarget =
       categoryGroupName: string;
     }
   | { type: 'reflect-tab'; tabLabel: string }
-  | { type: 'toolkit-report'; reportKey: string };
+  | { type: 'toolkit-report'; reportKey: string }
+  | { type: 'add-transaction'; accountId?: string };
 
 export interface CommandDestination {
   id: string;

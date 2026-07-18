@@ -118,6 +118,42 @@ describe('CommandPaletteNavigator', () => {
     expect(jest.getTimerCount()).toBe(0);
   });
 
+  it('opens a new transaction on a specific account register', () => {
+    document.body.innerHTML = `
+      <div class="nav-account-row" data-account-id="checking"><a href="#"></a></div>
+      <button class="ghost-button add-transaction">Add Transaction</button>
+    `;
+    const accountLink = document.querySelector<HTMLElement>('.nav-account-row a')!;
+    accountLink.click = jest.fn();
+    const addButton = document.querySelector<HTMLElement>('button.add-transaction')!;
+    addButton.click = jest.fn();
+    const navigator = new CommandPaletteNavigator();
+
+    navigator.activate({ type: 'add-transaction', accountId: 'checking' });
+    jest.runAllTimers();
+
+    expect(accountLink.click).toHaveBeenCalled();
+    expect(addButton.click).toHaveBeenCalled();
+  });
+
+  it('opens a new transaction from All Accounts when no account is chosen', () => {
+    document.body.innerHTML = `
+      <li class="navlink-accounts"><a href="#"></a></li>
+      <button class="add-transaction">Add Transaction</button>
+    `;
+    const navLink = document.querySelector<HTMLElement>('.navlink-accounts a')!;
+    navLink.click = jest.fn();
+    const addButton = document.querySelector<HTMLElement>('button.add-transaction')!;
+    addButton.click = jest.fn();
+    const navigator = new CommandPaletteNavigator();
+
+    navigator.activate({ type: 'add-transaction' });
+    jest.runAllTimers();
+
+    expect(navLink.click).toHaveBeenCalled();
+    expect(addButton.click).toHaveBeenCalled();
+  });
+
   it('cancels pending Reflect tab polling when destroyed', () => {
     document.body.innerHTML = `<li class="navlink-reports"><a href="#"></a></li>`;
     const navigator = new CommandPaletteNavigator();

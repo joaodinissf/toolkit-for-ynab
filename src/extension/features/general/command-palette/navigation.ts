@@ -127,7 +127,7 @@ export class CommandPaletteNavigator {
 
   private categoryTimer: number | null = null;
 
-  private reflectTabTimer: number | null = null;
+  private pollTimer: number | null = null;
 
   private highlightTimer: number | null = null;
 
@@ -146,19 +146,9 @@ export class CommandPaletteNavigator {
       case 'page':
         clickNavigationElement(document.querySelector<HTMLElement>(target.selector));
         break;
-      case 'account': {
-        // The sidebar row is missing when its section is collapsed; fall back to the
-        // router so those accounts stay reachable.
-        const row = document.querySelector<HTMLElement>(
-          `.nav-account-row[data-account-id="${escapeSelectorValue(target.accountId)}"]`,
-        );
-        if (!clickNavigationElement(row)) {
-          this.dependencies
-            .getRouter()
-            ?.transitionTo(this.dependencies.getAccountsSelectRoute(), target.accountId);
-        }
+      case 'account':
+        this.navigateToAccount(target.accountId);
         break;
-      }
       case 'category':
         this.navigateToCategory(target);
         break;
@@ -168,6 +158,30 @@ export class CommandPaletteNavigator {
       case 'toolkit-report':
         this.navigateToToolkitReport(target.reportKey);
         break;
+      case 'add-transaction':
+        // Navigate to the chosen register (or All Accounts) and click YNAB's own
+        // Add Transaction button; YNAB creates the row and focuses its first
+        // field, and single-account registers pre-populate the account.
+        if (target.accountId) {
+          this.navigateToAccount(target.accountId);
+        } else {
+          clickNavigationElement(document.querySelector<HTMLElement>('.navlink-accounts'));
+        }
+        this.clickWhenRendered(() => document.querySelector<HTMLElement>('button.add-transaction'));
+        break;
+    }
+  }
+
+  // The sidebar row is missing when its section is collapsed; fall back to the
+  // router so those accounts stay reachable.
+  private navigateToAccount(accountId: string) {
+    const row = document.querySelector<HTMLElement>(
+      `.nav-account-row[data-account-id="${escapeSelectorValue(accountId)}"]`,
+    );
+    if (!clickNavigationElement(row)) {
+      this.dependencies
+        .getRouter()
+        ?.transitionTo(this.dependencies.getAccountsSelectRoute(), accountId);
     }
   }
 
@@ -196,21 +210,23 @@ export class CommandPaletteNavigator {
     // Clicking the navlink is idempotent when already on Reflect and also tears
     // down the Toolkit Reports overlay when that is what's on screen.
     clickNavigationElement(document.querySelector<HTMLElement>('.navlink-reports'));
-    this.scheduleReflectTabAttempt(tabLabel, 0);
+    this.clickWhenRendered(() => findReflectTab(tabLabel));
   }
 
-  private scheduleReflectTabAttempt(tabLabel: string, attempt: number) {
-    this.reflectTabTimer = window.setTimeout(
+  // Polls for an element that renders after navigation and clicks it once found;
+  // gives up quietly after the retry limit.
+  private clickWhenRendered(find: () => HTMLElement | null | undefined, attempt = 0) {
+    this.pollTimer = window.setTimeout(
       () => {
-        this.reflectTabTimer = null;
-        const tab = findReflectTab(tabLabel);
-        if (tab) {
-          tab.click();
+        this.pollTimer = null;
+        const element = find();
+        if (element) {
+          element.click();
           return;
         }
 
         if (attempt < RETRY_LIMIT) {
-          this.scheduleReflectTabAttempt(tabLabel, attempt + 1);
+          this.clickWhenRendered(find, attempt + 1);
         }
       },
       attempt === 0 ? 0 : RETRY_DELAY,
@@ -304,9 +320,9 @@ export class CommandPaletteNavigator {
       window.clearTimeout(this.categoryTimer);
       this.categoryTimer = null;
     }
-    if (this.reflectTabTimer !== null) {
-      window.clearTimeout(this.reflectTabTimer);
-      this.reflectTabTimer = null;
+    if (this.pollTimer !== null) {
+      window.clearTimeout(this.pollTimer);
+      this.pollTimer = null;
     }
   }
 }

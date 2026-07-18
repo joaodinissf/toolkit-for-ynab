@@ -20,6 +20,20 @@ function sourceOrder<T extends { order?: number }>(source: T, fallback: number) 
   return source.order ?? fallback;
 }
 
+function buildActions() {
+  return [
+    createDestination({
+      id: 'action:add-transaction',
+      kind: 'action',
+      name: 'Add Transaction',
+      context: 'Action',
+      target: { type: 'add-transaction' },
+      order: 0,
+      searchText: 'Add Transaction new action',
+    }),
+  ];
+}
+
 function buildPages(pages: PageSource[]) {
   return pages.map((page, index) =>
     createDestination({
@@ -136,6 +150,7 @@ export function buildCommandDestinations({
   toolkitReports = [],
 }: DestinationSources): CommandDestination[] {
   return [
+    ...buildActions(),
     ...buildPages(pages),
     ...buildAccounts(accounts),
     ...buildCategories(categoryGroups),
