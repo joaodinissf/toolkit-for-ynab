@@ -1,4 +1,4 @@
-import { ReportKeys } from '../common/constants/report-types';
+import { ACTIVE_REPORT_KEY, ReportKeys } from '../common/constants/report-types';
 
 export interface ToolkitReportsURLParams {
   budgetId: string | null;
@@ -68,7 +68,6 @@ export function navigateToToolkitReports(reportTab?: string, skipEvent = false) 
     let targetReportTab = reportTab;
     if (!targetReportTab) {
       const { getToolkitStorageKey } = require('toolkit/extension/utils/toolkit');
-      const ACTIVE_REPORT_KEY = 'active-report';
       targetReportTab = getToolkitStorageKey(ACTIVE_REPORT_KEY, getDefaultReportTab());
     }
 

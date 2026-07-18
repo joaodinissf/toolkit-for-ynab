@@ -7,7 +7,7 @@ import { SpendingByPayee } from 'toolkit/extension/features/toolkit-reports/page
 import { SpendingByCategory } from 'toolkit/extension/features/toolkit-reports/pages/spending-by-category';
 import { IncomeBreakdown } from 'toolkit/extension/features/toolkit-reports/pages/income-breakdown/container';
 import { Forecast } from 'toolkit/extension/features/toolkit-reports/pages/forecast';
-import { REPORT_TYPES, ReportKeys } from '../../constants/report-types';
+import { ACTIVE_REPORT_KEY, REPORT_TYPES, ReportKeys } from '../../constants/report-types';
 import { FiltersType, ReportContextProvider, SelectedReportContextPropType } from '.';
 import React, { ComponentType } from 'react';
 import { getToolkitStorageKey, setToolkitStorageKey } from 'toolkit/extension/utils/toolkit';
@@ -26,8 +26,6 @@ import {
   navigateToToolkitReports,
   urlToReportKey,
 } from '../../../utils/url-navigation';
-
-const ACTIVE_REPORT_KEY = 'active-report';
 
 const REPORT_COMPONENTS: SelectedReportContextPropType[] = [
   {

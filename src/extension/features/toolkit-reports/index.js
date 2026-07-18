@@ -8,10 +8,10 @@ import {
   navigateToToolkitReports,
   getCurrentBudgetId,
 } from './utils/url-navigation';
+import { TOOLKIT_REPORTS_NAVLINK_CLASS } from './common/constants/report-types';
 import './common/scss/helpers.scss';
 
 const TOOLKIT_REPORTS_CONTAINER_ID = 'toolkit-reports';
-const TOOLKIT_REPORTS_NAVLINK_CLASS = 'tk-react-reports-link';
 const TOOLKIT_REPORTS_NAVLINK_SELECTOR = `.${TOOLKIT_REPORTS_NAVLINK_CLASS}`;
 
 // Note: YNAB_CONTENT_CONTAINER SELECTOR will contain two elements when this is rendered

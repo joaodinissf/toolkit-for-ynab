@@ -1,3 +1,9 @@
+/** Toolkit storage key holding the report tab to activate when the reports page mounts. */
+export const ACTIVE_REPORT_KEY = 'active-report';
+
+/** Class of the sidebar nav item the toolkit injects for its reports page. */
+export const TOOLKIT_REPORTS_NAVLINK_CLASS = 'tk-react-reports-link';
+
 export const ReportKeys = {
   NetWorth: 'net-worth',
   InflowOutflow: 'inflow-outflow',
