@@ -126,6 +126,40 @@ describe('CommandPaletteOverlay', () => {
     expect(document.querySelector('[role="dialog"]')).toBeNull();
   });
 
+  it('activates the nth result with Alt+digit and renders number hints', () => {
+    const { onNavigate } = renderPalette();
+    openPalette();
+
+    expect(document.querySelector('.tk-command-palette__option-hint')?.textContent).toBe('Alt 1');
+
+    dispatchKey({ altKey: true, code: 'Digit3', key: '3' });
+
+    expect(onNavigate).toHaveBeenCalledWith({ type: 'page', selector: '.navlink-reports' });
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+  });
+
+  it('ignores Alt+digit beyond the result count and lets plain digits type', () => {
+    const { onNavigate } = renderPalette();
+    openPalette();
+
+    dispatchKey({ altKey: true, code: 'Digit9', key: '9' });
+    expect(onNavigate).not.toHaveBeenCalled();
+    expect(document.querySelector('[role="dialog"]')).not.toBeNull();
+
+    const input = document.querySelector<HTMLInputElement>('.tk-command-palette__input')!;
+    const digitEvent = new KeyboardEvent('keydown', {
+      key: '1',
+      code: 'Digit1',
+      bubbles: true,
+      cancelable: true,
+    });
+    act(() => {
+      input.dispatchEvent(digitEvent);
+    });
+    expect(digitEvent.defaultPrevented).toBe(false);
+    expect(onNavigate).not.toHaveBeenCalled();
+  });
+
   it('closes on Escape without navigating and traps Tab while open', () => {
     const { onNavigate } = renderPalette();
     openPalette();

@@ -95,6 +95,19 @@ export function CommandPaletteOverlay({ getDestinations, onNavigate }: CommandPa
         return;
       }
 
+      // Alt/Option+1…9 activates the nth visible result directly. Match on
+      // event.code — on macOS Option+digit composes characters, so event.key is
+      // unusable. (Firefox on Linux reserves Alt+digit for tab switching; arrows
+      // and Enter remain the fallback there.)
+      if (event.altKey && /^Digit[1-9]$/.test(event.code)) {
+        consumeKeyboardEvent(event);
+        const destination = filteredDestinations[Number(event.code.charAt(5)) - 1];
+        if (destination) {
+          activateDestination(destination);
+        }
+        return;
+      }
+
       switch (event.key) {
         case 'Escape':
           consumeKeyboardEvent(event);
@@ -170,7 +183,8 @@ export function CommandPaletteOverlay({ getDestinations, onNavigate }: CommandPa
   }
 
   const hasQuery = Boolean(query.trim());
-  const shortcutLabel = isMacPlatform() ? '⌘K' : 'Ctrl K';
+  const isMac = isMacPlatform();
+  const shortcutLabel = isMac ? '⌘K' : 'Ctrl K';
 
   return (
     <div
@@ -251,6 +265,11 @@ export function CommandPaletteOverlay({ getDestinations, onNavigate }: CommandPa
                     <span className="tk-command-palette__option-context">
                       {destination.context}
                     </span>
+                    {index < 9 && (
+                      <kbd className="tk-command-palette__option-hint" aria-hidden="true">
+                        {isMac ? `⌥${index + 1}` : `Alt ${index + 1}`}
+                      </kbd>
+                    )}
                   </button>
                 </React.Fragment>
               );
