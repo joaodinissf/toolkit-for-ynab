@@ -60,7 +60,7 @@ describe('buildCommandDestinations', () => {
 
   it('appends toolkit reports after native reports', () => {
     const sources = {
-      nativeReports: [{ id: 'spending', name: 'Spending', routeName: 'reports.spending' }],
+      nativeReports: [{ id: 'spending', name: 'Spending' }],
       toolkitReports: [{ id: 'forecast', name: 'Forecast', reportKey: 'forecast' }],
     };
 

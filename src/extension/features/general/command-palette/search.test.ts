@@ -15,7 +15,7 @@ describe('searchDestinations', () => {
         ],
       },
     ],
-    nativeReports: [{ id: 'spending', name: 'Spending', routeName: 'reports.spending' }],
+    nativeReports: [{ id: 'spending', name: 'Spending' }],
   });
 
   it('groups an empty query by kind using source order', () => {
@@ -47,6 +47,12 @@ describe('searchDestinations', () => {
     ]);
 
     expect(results[0].id).toBe('page:budget');
+  });
+
+  it('matches reports by their parent page name', () => {
+    expect(searchDestinations('reflect spending', destinations)[0]?.id).toBe(
+      'native-report:spending',
+    );
   });
 
   it('returns no results for an unrelated query', () => {

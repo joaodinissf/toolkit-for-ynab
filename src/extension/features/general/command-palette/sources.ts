@@ -27,6 +27,13 @@ function isElementVisible(element: HTMLElement) {
 }
 
 function getPageIdentity(element: HTMLElement, index: number) {
+  if (element.classList.contains(TOOLKIT_REPORTS_NAVLINK_CLASS)) {
+    return {
+      id: 'toolkit-reports',
+      selector: `.nav-main .${TOOLKIT_REPORTS_NAVLINK_CLASS}`,
+    };
+  }
+
   const stableClass = Array.from(element.classList).find(
     (className) => className.startsWith('navlink-') && className !== 'navlink',
   );
@@ -42,7 +49,7 @@ export function collectPageSources(documentRef = document): PageSource[] {
   const seenIds = new Set<string>();
 
   documentRef.querySelectorAll<HTMLElement>('.nav-main > li').forEach((element, index) => {
-    if (element.classList.contains(TOOLKIT_REPORTS_NAVLINK_CLASS) || !isElementVisible(element)) {
+    if (!isElementVisible(element)) {
       return;
     }
 
@@ -150,22 +157,15 @@ export function collectCommandDestinations(documentRef = document): CommandDesti
     pages: collectPageSources(documentRef),
     accounts: collectAccountSources(documentRef),
     categoryGroups: collectCategoryGroupSources(),
+    // The five Reflect tabs. YNAB's legacy report route constants no longer exist
+    // at runtime (verified 2026-07-18), so these navigate by clicking the tab
+    // whose label matches.
     nativeReports: [
-      {
-        id: 'spending',
-        name: 'Spending',
-        routeName: ynab.constants.RouteNames.ReportSpending,
-      },
-      {
-        id: 'net-worth',
-        name: 'Net Worth',
-        routeName: ynab.constants.RouteNames.ReportNetWorth,
-      },
-      {
-        id: 'income-expense',
-        name: 'Income vs. Expense',
-        routeName: ynab.constants.RouteNames.ReportIncomeExpense,
-      },
+      { id: 'reflect-spending-breakdown', name: 'Spending Breakdown' },
+      { id: 'reflect-spending-trends', name: 'Spending Trends' },
+      { id: 'reflect-net-worth', name: 'Net Worth' },
+      { id: 'reflect-income-v-expense', name: 'Income v Expense' },
+      { id: 'reflect-age-of-money', name: 'Age of Money' },
     ],
     toolkitReports: isFeatureEnabled(ynabToolKit.options.ToolkitReports)
       ? REPORT_TYPES.map(({ key, name }, order) => ({ id: key, name, reportKey: key, order }))

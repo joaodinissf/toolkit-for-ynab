@@ -79,15 +79,54 @@ describe('CommandPaletteNavigator', () => {
     expect(jest.getTimerCount()).toBe(0);
   });
 
-  it('uses the Ember router for native reports', () => {
-    const transitionTo = jest.fn();
-    const navigator = new CommandPaletteNavigator({
-      getRouter: () => ({ currentRouteName: 'budget.index', transitionTo }),
-    });
+  it('clicks the Reflect navlink and then the tab matching the label', () => {
+    document.body.innerHTML = `
+      <li class="navlink-reports"><a href="#"></a></li>
+      <button data-report-key="net-worth">Net Worth</button>
+      <button>Net Worth</button>
+    `;
+    const navLink = document.querySelector<HTMLElement>('.navlink-reports a')!;
+    navLink.click = jest.fn();
+    const toolkitTab = document.querySelector<HTMLElement>('[data-report-key]')!;
+    toolkitTab.click = jest.fn();
+    const reflectTab = document.querySelector<HTMLElement>('button:not([data-report-key])')!;
+    reflectTab.click = jest.fn();
+    const navigator = new CommandPaletteNavigator();
 
-    navigator.activate({ type: 'native-report', routeName: 'reports.net-worth' });
+    navigator.activate({ type: 'reflect-tab', tabLabel: 'Net Worth' });
+    jest.runAllTimers();
 
-    expect(transitionTo).toHaveBeenCalledWith('reports.net-worth');
+    expect(navLink.click).toHaveBeenCalled();
+    expect(reflectTab.click).toHaveBeenCalled();
+    expect(toolkitTab.click).not.toHaveBeenCalled();
+  });
+
+  it('retries until the Reflect tab renders', () => {
+    document.body.innerHTML = `<li class="navlink-reports"><a href="#"></a></li>`;
+    const navigator = new CommandPaletteNavigator();
+
+    navigator.activate({ type: 'reflect-tab', tabLabel: 'Age of Money' });
+    jest.advanceTimersByTime(0);
+    expect(jest.getTimerCount()).toBe(1);
+
+    document.body.insertAdjacentHTML('beforeend', '<button>Age of Money</button>');
+    const tab = document.querySelector<HTMLElement>('button:not([data-report-key])')!;
+    tab.click = jest.fn();
+    jest.advanceTimersByTime(50);
+
+    expect(tab.click).toHaveBeenCalled();
+    expect(jest.getTimerCount()).toBe(0);
+  });
+
+  it('cancels pending Reflect tab polling when destroyed', () => {
+    document.body.innerHTML = `<li class="navlink-reports"><a href="#"></a></li>`;
+    const navigator = new CommandPaletteNavigator();
+
+    navigator.activate({ type: 'reflect-tab', tabLabel: 'Age of Money' });
+    expect(jest.getTimerCount()).toBe(1);
+
+    navigator.destroy();
+    expect(jest.getTimerCount()).toBe(0);
   });
 
   it('highlights the category row after scrolling and clears it after the flash', () => {

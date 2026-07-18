@@ -1,7 +1,7 @@
 import { collectAccountSources, collectPageSources } from './sources';
 
 describe('command palette DOM sources', () => {
-  it('collects visible primary navigation entries and excludes Toolkit Reports duplication', () => {
+  it('collects visible primary navigation entries including the toolkit reports link', () => {
     document.body.innerHTML = `
       <ul class="nav-main">
         <li class="navlink navlink-budget"><a><span class="navlink-label">Budget</span></a></li>
@@ -13,6 +13,12 @@ describe('command palette DOM sources', () => {
     expect(collectPageSources()).toEqual([
       { id: 'navlink-budget', name: 'Budget', selector: '.nav-main .navlink-budget', order: 0 },
       { id: 'navlink-reports', name: 'Reports', selector: '.nav-main .navlink-reports', order: 1 },
+      {
+        id: 'toolkit-reports',
+        name: 'Toolkit Reports',
+        selector: '.nav-main .tk-react-reports-link',
+        order: 2,
+      },
     ]);
   });
 

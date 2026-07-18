@@ -10,8 +10,8 @@ import type { NavigationTarget } from './types';
 
 type CategoryNavigationTarget = Extract<NavigationTarget, { type: 'category' }>;
 
-const CATEGORY_RETRY_DELAY = 50;
-const CATEGORY_RETRY_LIMIT = 60;
+const RETRY_DELAY = 50;
+const RETRY_LIMIT = 60;
 const CATEGORY_HIGHLIGHT_CLASS = 'tk-command-palette-highlighted-row';
 const CATEGORY_HIGHLIGHT_DURATION = 2000;
 
@@ -106,6 +106,18 @@ function isCategoryFilterHidden(element: HTMLElement) {
   return Boolean(element.closest('.tk-categories-filter-hidden'));
 }
 
+// Reflect's tab buttons carry no stable classes (verified 2026-07-18), so the tab
+// is found by its visible label. Toolkit-report tabs are excluded via
+// [data-report-key] so an identically-named toolkit tab can never be mis-clicked.
+function findReflectTab(tabLabel: string) {
+  return Array.from(document.querySelectorAll<HTMLElement>('button')).find(
+    (button) =>
+      !button.dataset.reportKey &&
+      !button.closest('[data-report-key]') &&
+      button.textContent?.trim() === tabLabel,
+  );
+}
+
 function isElementHidden(element: HTMLElement) {
   return isCategoryFilterHidden(element) || hasHiddenAncestor(element);
 }
@@ -114,6 +126,8 @@ export class CommandPaletteNavigator {
   private dependencies: NavigationDependencies;
 
   private categoryTimer: number | null = null;
+
+  private reflectTabTimer: number | null = null;
 
   private highlightTimer: number | null = null;
 
@@ -126,7 +140,7 @@ export class CommandPaletteNavigator {
   }
 
   activate(target: NavigationTarget) {
-    this.cancelCategoryNavigation();
+    this.cancelPendingNavigation();
 
     switch (target.type) {
       case 'page':
@@ -148,9 +162,8 @@ export class CommandPaletteNavigator {
       case 'category':
         this.navigateToCategory(target);
         break;
-      case 'native-report':
-        clickNavigationElement(document.querySelector<HTMLElement>('.navlink-reports'));
-        this.dependencies.getRouter()?.transitionTo(target.routeName);
+      case 'reflect-tab':
+        this.navigateToReflectTab(target.tabLabel);
         break;
       case 'toolkit-report':
         this.navigateToToolkitReport(target.reportKey);
@@ -159,7 +172,7 @@ export class CommandPaletteNavigator {
   }
 
   destroy() {
-    this.cancelCategoryNavigation();
+    this.cancelPendingNavigation();
     this.clearHighlight();
   }
 
@@ -176,6 +189,31 @@ export class CommandPaletteNavigator {
 
     clickNavigationElement(
       document.querySelector<HTMLElement>(`.${TOOLKIT_REPORTS_NAVLINK_CLASS}`),
+    );
+  }
+
+  private navigateToReflectTab(tabLabel: string) {
+    // Clicking the navlink is idempotent when already on Reflect and also tears
+    // down the Toolkit Reports overlay when that is what's on screen.
+    clickNavigationElement(document.querySelector<HTMLElement>('.navlink-reports'));
+    this.scheduleReflectTabAttempt(tabLabel, 0);
+  }
+
+  private scheduleReflectTabAttempt(tabLabel: string, attempt: number) {
+    this.reflectTabTimer = window.setTimeout(
+      () => {
+        this.reflectTabTimer = null;
+        const tab = findReflectTab(tabLabel);
+        if (tab) {
+          tab.click();
+          return;
+        }
+
+        if (attempt < RETRY_LIMIT) {
+          this.scheduleReflectTabAttempt(tabLabel, attempt + 1);
+        }
+      },
+      attempt === 0 ? 0 : RETRY_DELAY,
     );
   }
 
@@ -198,7 +236,7 @@ export class CommandPaletteNavigator {
         this.categoryTimer = null;
         this.scrollToCategory(target, attempt);
       },
-      attempt === 0 ? 0 : CATEGORY_RETRY_DELAY,
+      attempt === 0 ? 0 : RETRY_DELAY,
     );
   }
 
@@ -211,13 +249,13 @@ export class CommandPaletteNavigator {
         this.expandMasterCategoryOnce(masterCategory);
       }
 
-      if (attempt < CATEGORY_RETRY_LIMIT) {
+      if (attempt < RETRY_LIMIT) {
         this.scheduleCategoryAttempt(target, attempt + 1);
       }
       return;
     }
 
-    if (isElementHidden(row) && attempt < CATEGORY_RETRY_LIMIT) {
+    if (isElementHidden(row) && attempt < RETRY_LIMIT) {
       if (!isCategoryFilterHidden(row)) {
         const masterCategory = findContainingMasterCategory(row);
         if (masterCategory) {
@@ -261,10 +299,14 @@ export class CommandPaletteNavigator {
     this.highlightedRow = null;
   }
 
-  private cancelCategoryNavigation() {
+  private cancelPendingNavigation() {
     if (this.categoryTimer !== null) {
       window.clearTimeout(this.categoryTimer);
       this.categoryTimer = null;
+    }
+    if (this.reflectTabTimer !== null) {
+      window.clearTimeout(this.reflectTabTimer);
+      this.reflectTabTimer = null;
     }
   }
 }

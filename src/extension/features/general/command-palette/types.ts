@@ -9,7 +9,7 @@ export type NavigationTarget =
       categoryGroupId: string;
       categoryGroupName: string;
     }
-  | { type: 'native-report'; routeName: string }
+  | { type: 'reflect-tab'; tabLabel: string }
   | { type: 'toolkit-report'; reportKey: string };
 
 export interface CommandDestination {
@@ -59,7 +59,6 @@ export interface CategoryGroupSource {
 export interface ReportSource {
   id: string;
   name: string;
-  routeName?: string;
   reportKey?: string;
   order?: number;
 }

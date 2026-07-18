@@ -8,11 +8,11 @@ import type {
 } from './types';
 
 function createDestination(
-  destination: Omit<CommandDestination, 'searchText'>,
+  destination: Omit<CommandDestination, 'searchText'> & { searchText?: string },
 ): CommandDestination {
   return {
-    ...destination,
     searchText: `${destination.name} ${destination.context} ${destination.kind}`,
+    ...destination,
   };
 }
 
@@ -97,18 +97,18 @@ function buildCategories(categoryGroups: CategoryGroupSource[]) {
 }
 
 function buildNativeReports(reports: ReportSource[]) {
-  return reports
-    .filter((report): report is ReportSource & { routeName: string } => Boolean(report.routeName))
-    .map((report, index) =>
-      createDestination({
-        id: `native-report:${report.id}`,
-        kind: 'report',
-        name: report.name,
-        context: 'YNAB Report',
-        target: { type: 'native-report', routeName: report.routeName },
-        order: sourceOrder(report, index),
-      }),
-    );
+  return reports.map((report, index) =>
+    createDestination({
+      id: `native-report:${report.id}`,
+      kind: 'report',
+      name: report.name,
+      context: 'Reflect ›',
+      target: { type: 'reflect-tab', tabLabel: report.name },
+      order: sourceOrder(report, index),
+      // Parent-first so queries like "reflect net worth" match as a subsequence.
+      searchText: `Reflect › ${report.name} report`,
+    }),
+  );
 }
 
 function buildToolkitReports(reports: ReportSource[]) {
@@ -119,9 +119,11 @@ function buildToolkitReports(reports: ReportSource[]) {
         id: `toolkit-report:${report.id}`,
         kind: 'report',
         name: report.name,
-        context: 'Toolkit Report',
+        context: 'Toolkit Reports ›',
         target: { type: 'toolkit-report', reportKey: report.reportKey },
         order: 10000 + sourceOrder(report, index),
+        // Parent-first so queries like "toolkit net worth" match as a subsequence.
+        searchText: `Toolkit Reports › ${report.name} report`,
       }),
     );
 }
