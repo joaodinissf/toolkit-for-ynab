@@ -4,6 +4,7 @@ import {
   collectCategoryGroupSources,
   collectCommandDestinations,
   collectPageSources,
+  isYNABNavigationReady,
 } from './sources';
 
 // Neither collection can be built in jsdom (they instantiate YNAB classes); the
@@ -134,6 +135,20 @@ describe('command palette model sources', () => {
       'Income v Expense',
       'Age of Money',
     ]);
+  });
+});
+
+describe('isYNABNavigationReady', () => {
+  it('is false until the sidebar has rendered its primary entries', () => {
+    document.body.innerHTML = '';
+    expect(isYNABNavigationReady()).toBe(false);
+
+    document.body.innerHTML = '<ul class="nav-main"></ul>';
+    expect(isYNABNavigationReady()).toBe(false);
+
+    document.body.innerHTML =
+      '<ul class="nav-main"><li class="navlink navlink-budget"><a><span class="navlink-label">Budget</span></a></li></ul>';
+    expect(isYNABNavigationReady()).toBe(true);
   });
 });
 

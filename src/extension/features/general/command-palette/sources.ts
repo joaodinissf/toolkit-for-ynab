@@ -53,6 +53,14 @@ function getPageIdentity(element: HTMLElement, index: number) {
   };
 }
 
+// The toolkit's own readiness check (`.ember-view.is-loading`) no longer fires
+// during YNAB's data load (verified live 2026-09-01): the palette can mount about
+// a second before the sidebar exists. Pages, accounts and categories all come
+// from the sidebar and the loaded budget, so judge readiness by the sidebar.
+export function isYNABNavigationReady(documentRef = document) {
+  return documentRef.querySelectorAll('.nav-main > li').length > 0;
+}
+
 export function collectPageSources(documentRef = document): PageSource[] {
   const pages: PageSource[] = [];
   const seenIds = new Set<string>();

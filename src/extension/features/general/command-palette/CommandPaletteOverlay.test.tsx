@@ -30,11 +30,16 @@ describe('CommandPaletteOverlay', () => {
 
   function renderPalette({
     getDestinations = jest.fn(() => destinations),
+    isReady = undefined as (() => boolean) | undefined,
     onNavigate = jest.fn(),
   } = {}) {
     act(() => {
       root.render(
-        <CommandPaletteOverlay getDestinations={getDestinations} onNavigate={onNavigate} />,
+        <CommandPaletteOverlay
+          getDestinations={getDestinations}
+          isReady={isReady}
+          onNavigate={onNavigate}
+        />,
       );
     });
     return { getDestinations, onNavigate };
@@ -391,6 +396,64 @@ describe('CommandPaletteOverlay', () => {
     // A real move takes over.
     hover(0, 12, 10);
     expect(options()[0].className).toContain('is-selected');
+  });
+
+  it('shows a loading state while YNAB is loading and fills in once it is ready', () => {
+    jest.useFakeTimers();
+    try {
+      let ready = false;
+      const { getDestinations, onNavigate } = renderPalette({ isReady: () => ready });
+      openPalette();
+
+      expect(getDestinations).not.toHaveBeenCalled();
+      expect(document.querySelector('.tk-command-palette__empty')?.textContent).toBe(
+        'YNAB is still loading…',
+      );
+      dispatchKey({ key: 'Enter' });
+      expect(onNavigate).not.toHaveBeenCalled();
+
+      act(() => {
+        jest.advanceTimersByTime(600);
+      });
+      expect(getDestinations).not.toHaveBeenCalled();
+
+      ready = true;
+      act(() => {
+        jest.advanceTimersByTime(300);
+      });
+      expect(getDestinations).toHaveBeenCalledTimes(1);
+      expect(document.querySelector('.tk-command-palette__empty')).toBeNull();
+      expect(document.querySelector('.tk-command-palette__option-name')?.textContent).toBe(
+        'Add Transaction',
+      );
+
+      // Polling stops once filled: closing and waiting must not re-collect.
+      dispatchKey({ key: 'Escape' });
+      act(() => {
+        jest.advanceTimersByTime(1000);
+      });
+      expect(getDestinations).toHaveBeenCalledTimes(1);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('stops the readiness poll when closed while still loading', () => {
+    jest.useFakeTimers();
+    try {
+      const isReady = jest.fn(() => false);
+      renderPalette({ isReady });
+      openPalette();
+      dispatchKey({ key: 'Escape' });
+      isReady.mockClear();
+
+      act(() => {
+        jest.advanceTimersByTime(2000);
+      });
+      expect(isReady).not.toHaveBeenCalled();
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it('removes the global shortcut listener when unmounted', () => {

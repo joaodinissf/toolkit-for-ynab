@@ -3,7 +3,7 @@ import { createRoot, Root } from 'react-dom/client';
 import { Feature } from 'toolkit/extension/features/feature';
 import { CommandPaletteOverlay } from './CommandPaletteOverlay';
 import { CommandPaletteNavigator } from './navigation';
-import { collectCommandDestinations } from './sources';
+import { collectCommandDestinations, isYNABNavigationReady } from './sources';
 
 const COMMAND_PALETTE_ROOT_ID = 'tk-command-palette-root';
 
@@ -38,6 +38,7 @@ export class CommandPalette extends Feature {
     this.reactRoot.render(
       <CommandPaletteOverlay
         getDestinations={collectCommandDestinations}
+        isReady={isYNABNavigationReady}
         onNavigate={(target) => this.navigator?.activate(target)}
       />,
     );

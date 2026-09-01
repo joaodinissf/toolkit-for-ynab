@@ -50,8 +50,12 @@ function buildAddTransactionStage(destinations: CommandDestination[]): CommandDe
   return [allAccounts, ...accountEntries];
 }
 
+const READY_POLL_INTERVAL = 250;
+
 interface CommandPaletteOverlayProps {
   getDestinations: () => CommandDestination[];
+  /** False while YNAB is still loading and destinations cannot be collected yet. */
+  isReady?: () => boolean;
   onNavigate: (target: NavigationTarget) => void;
 }
 
@@ -61,8 +65,13 @@ function consumeKeyboardEvent(event: KeyboardEvent) {
   event.stopImmediatePropagation();
 }
 
-export function CommandPaletteOverlay({ getDestinations, onNavigate }: CommandPaletteOverlayProps) {
+export function CommandPaletteOverlay({
+  getDestinations,
+  isReady = () => true,
+  onNavigate,
+}: CommandPaletteOverlayProps) {
   const [isOpen, setIsOpen] = React.useState(false);
+  const [isLoading, setIsLoading] = React.useState(false);
   const [stage, setStage] = React.useState<PaletteStage>('root');
   const [query, setQuery] = React.useState('');
   const [destinations, setDestinations] = React.useState<CommandDestination[]>([]);
@@ -129,12 +138,14 @@ export function CommandPaletteOverlay({ getDestinations, onNavigate }: CommandPa
     previousFocusRef.current =
       document.activeElement instanceof HTMLElement ? document.activeElement : null;
     lastMousePositionRef.current = null;
-    setDestinations(getDestinations());
+    const ready = isReady();
+    setIsLoading(!ready);
+    setDestinations(ready ? getDestinations() : []);
     setStage('root');
     setQuery('');
     resetSelection();
     setIsOpen(true);
-  }, [getDestinations, resetSelection]);
+  }, [getDestinations, isReady, resetSelection]);
 
   const activateDestination = React.useCallback(
     (destination: CommandDestination) => {
@@ -274,6 +285,22 @@ export function CommandPaletteOverlay({ getDestinations, onNavigate }: CommandPa
     return () => document.body.classList.remove('tk-command-palette-open');
   }, [isOpen]);
 
+  // Opened while YNAB was still loading: keep checking until the sidebar exists,
+  // then fill the list in place.
+  React.useEffect(() => {
+    if (!isOpen || !isLoading) {
+      return;
+    }
+
+    const timer = window.setInterval(() => {
+      if (isReady()) {
+        setDestinations(getDestinations());
+        setIsLoading(false);
+      }
+    }, READY_POLL_INTERVAL);
+    return () => window.clearInterval(timer);
+  }, [getDestinations, isLoading, isOpen, isReady]);
+
   React.useEffect(() => {
     if (isOpen) {
       inputRef.current?.focus();
@@ -356,7 +383,9 @@ export function CommandPaletteOverlay({ getDestinations, onNavigate }: CommandPa
           aria-label="Navigation destinations"
         >
           {filteredDestinations.length === 0 ? (
-            <div className="tk-command-palette__empty">No destinations found</div>
+            <div className="tk-command-palette__empty" aria-live="polite">
+              {isLoading ? 'YNAB is still loading…' : 'No destinations found'}
+            </div>
           ) : (
             filteredDestinations.map((destination, index) => {
               const previousDestination = filteredDestinations[index - 1];
