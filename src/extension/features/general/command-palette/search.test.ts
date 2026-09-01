@@ -50,6 +50,58 @@ describe('searchDestinations', () => {
     expect(results[0].id).toBe('page:budget');
   });
 
+  it('ranks exact, then prefix, then substring name matches regardless of source order', () => {
+    const list = buildCommandDestinations({
+      categoryGroups: [
+        {
+          id: 'g',
+          name: 'Group',
+          categories: [
+            { id: 'substring', name: 'Parent Loan', sortOrder: 0 },
+            { id: 'prefix', name: 'Rental Income', sortOrder: 1 },
+            { id: 'exact', name: 'Rent', sortOrder: 2 },
+          ],
+        },
+      ],
+    });
+
+    expect(searchDestinations('rent', list).map(({ id }) => id)).toEqual([
+      'category:exact',
+      'category:prefix',
+      'category:substring',
+    ]);
+  });
+
+  it('breaks full ties by source order', () => {
+    const groups = (firstSortOrder: number, secondSortOrder: number) =>
+      buildCommandDestinations({
+        categoryGroups: [
+          {
+            id: 'first',
+            name: 'Home',
+            sortOrder: firstSortOrder,
+            categories: [{ id: 'first-rent', name: 'Rent' }],
+          },
+          {
+            id: 'second',
+            name: 'Home',
+            sortOrder: secondSortOrder,
+            categories: [{ id: 'second-rent', name: 'Rent' }],
+          },
+        ],
+      });
+
+    // Identical name, context and kind → identical score; only order differs.
+    expect(searchDestinations('rent', groups(0, 1)).map(({ id }) => id)).toEqual([
+      'category:first-rent',
+      'category:second-rent',
+    ]);
+    expect(searchDestinations('rent', groups(1, 0)).map(({ id }) => id)).toEqual([
+      'category:second-rent',
+      'category:first-rent',
+    ]);
+  });
+
   it('matches reports by their parent page name', () => {
     expect(searchDestinations('reflect spending', destinations)[0]?.id).toBe(
       'native-report:spending',

@@ -128,6 +128,7 @@ export function CommandPaletteOverlay({ getDestinations, onNavigate }: CommandPa
   const openPalette = React.useCallback(() => {
     previousFocusRef.current =
       document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    lastMousePositionRef.current = null;
     setDestinations(getDestinations());
     setStage('root');
     setQuery('');
@@ -154,8 +155,16 @@ export function CommandPaletteOverlay({ getDestinations, onNavigate }: CommandPa
 
   React.useEffect(() => {
     const handleKeyboard = (event: KeyboardEvent) => {
+      // While an IME candidate window is open, Enter/Escape/arrows belong to the
+      // IME; touching them would commit or discard the user's composition.
+      if (event.isComposing || event.keyCode === 229) {
+        return;
+      }
+
       if (isCommandPaletteShortcut(event, isMacPlatform())) {
         // Never steal the shortcut where the page has already given it meaning.
+        // (This listener is window-capture, so only an earlier window-capture
+        // listener can have prevented it; contenteditable is the practical case.)
         if (!isOpen && (event.defaultPrevented || isContentEditableTarget(event.target))) {
           return;
         }
@@ -370,12 +379,15 @@ export function CommandPaletteOverlay({ getDestinations, onNavigate }: CommandPa
                     aria-selected={selectedIndex === index}
                     onMouseMove={(event) => {
                       // Ignore the synthetic hover browsers fire when keyboard
-                      // scrolling slides a row under the stationary cursor.
+                      // scrolling slides a row under the stationary cursor. The
+                      // first event after opening only records the position: it
+                      // may itself be synthetic, and a real move follows at once.
                       const last = lastMousePositionRef.current;
-                      if (last && last.x === event.clientX && last.y === event.clientY) {
+                      const position = { x: event.clientX, y: event.clientY };
+                      lastMousePositionRef.current = position;
+                      if (!last || (last.x === position.x && last.y === position.y)) {
                         return;
                       }
-                      lastMousePositionRef.current = { x: event.clientX, y: event.clientY };
                       setSelection(index);
                     }}
                     onMouseDown={(event) => event.preventDefault()}

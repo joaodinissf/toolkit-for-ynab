@@ -4,6 +4,7 @@ import {
   REPORT_TYPES,
   TOOLKIT_REPORTS_NAVLINK_CLASS,
 } from 'toolkit/extension/features/toolkit-reports/common/constants/report-types';
+import type { YNABMasterCategory } from 'toolkit/types/ynab/data/master-category';
 import { buildCommandDestinations } from './destinations';
 import { hasHiddenAncestor } from './dom';
 import type { AccountSource, CategoryGroupSource, CommandDestination, PageSource } from './types';
@@ -20,6 +21,10 @@ interface AccountsCollection {
   getTrackingAccounts(): AccountEntity[] | null;
   getLoanAccounts(): AccountEntity[] | null;
   getClosedAccounts(): AccountEntity[] | null;
+}
+
+interface MasterCategoriesCollection {
+  forEach(callback: (masterCategory: YNABMasterCategory) => void): void;
 }
 
 function isElementVisible(element: HTMLElement) {
@@ -130,10 +135,12 @@ export function collectAccountSources(
   return accounts;
 }
 
-export function collectCategoryGroupSources(): CategoryGroupSource[] {
+export function collectCategoryGroupSources(
+  masterCategoriesCollection: MasterCategoriesCollection = Collections.masterCategoriesCollection,
+): CategoryGroupSource[] {
   const categoryGroups: CategoryGroupSource[] = [];
 
-  Collections.masterCategoriesCollection.forEach((masterCategory: any) => {
+  masterCategoriesCollection.forEach((masterCategory) => {
     categoryGroups.push({
       id: masterCategory.entityId,
       name: masterCategory.name,
@@ -143,9 +150,9 @@ export function collectCategoryGroupSources(): CategoryGroupSource[] {
       isInternal: Boolean(masterCategory.isInternalMasterCategory()),
       isDebtPayment: Boolean(masterCategory.isDebtPaymentMasterCategory()),
       categories: Array.from(masterCategory.subCategories ?? [])
-        .filter((category: any) => Boolean(category.entityId))
-        .map((category: any) => ({
-          id: category.entityId,
+        .filter((category) => Boolean(category.entityId))
+        .map((category) => ({
+          id: category.entityId as string,
           name: category.name,
           sortOrder: category.sortableIndex,
           isTombstone: Boolean(category.isTombstone),
@@ -157,11 +164,14 @@ export function collectCategoryGroupSources(): CategoryGroupSource[] {
   return categoryGroups;
 }
 
-export function collectCommandDestinations(documentRef = document): CommandDestination[] {
+export function collectCommandDestinations(
+  documentRef = document,
+  masterCategoriesCollection?: MasterCategoriesCollection,
+): CommandDestination[] {
   return buildCommandDestinations({
     pages: collectPageSources(documentRef),
     accounts: collectAccountSources(documentRef),
-    categoryGroups: collectCategoryGroupSources(),
+    categoryGroups: collectCategoryGroupSources(masterCategoriesCollection),
     // The five Reflect tabs. YNAB's legacy report route constants no longer exist
     // at runtime (verified 2026-07-18), so these navigate by clicking the tab
     // whose label matches. Hardcoded English labels are safe: YNAB ships an

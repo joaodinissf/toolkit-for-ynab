@@ -288,6 +288,111 @@ describe('CommandPaletteOverlay', () => {
     expect(onNavigate).not.toHaveBeenCalled();
   });
 
+  it('leaves Enter, Escape and arrows to the IME while composing', () => {
+    const { onNavigate } = renderPalette();
+    openPalette();
+
+    const composingEnter = new KeyboardEvent('keydown', {
+      key: 'Enter',
+      isComposing: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    act(() => {
+      window.dispatchEvent(composingEnter);
+    });
+    dispatchKey({ key: 'ArrowDown', isComposing: true });
+    dispatchKey({ key: 'Escape', isComposing: true });
+
+    expect(composingEnter.defaultPrevented).toBe(false);
+    expect(onNavigate).not.toHaveBeenCalled();
+    expect(document.querySelector('[role="dialog"]')).not.toBeNull();
+    expect(document.querySelectorAll('.tk-command-palette__option')[0]?.className).toContain(
+      'is-selected',
+    );
+  });
+
+  it('restores focus on cancel but not after navigating', () => {
+    jest.useFakeTimers();
+    try {
+      const { onNavigate } = renderPalette();
+      const trigger = document.createElement('button');
+      document.body.prepend(trigger);
+      trigger.focus();
+
+      openPalette();
+      expect(document.activeElement).not.toBe(trigger);
+      dispatchKey({ key: 'Escape' });
+      act(() => {
+        jest.runAllTimers();
+      });
+      expect(document.activeElement).toBe(trigger);
+
+      openPalette();
+      dispatchKey({ key: 'ArrowDown' });
+      dispatchKey({ key: 'Enter' });
+      act(() => {
+        jest.runAllTimers();
+      });
+      expect(onNavigate).toHaveBeenCalled();
+      expect(document.activeElement).not.toBe(trigger);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('closes on backdrop mousedown and activates an entry on click', () => {
+    const { onNavigate } = renderPalette();
+    openPalette();
+
+    const dialog = document.querySelector<HTMLElement>('.tk-command-palette__dialog')!;
+    act(() => {
+      dialog.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+    });
+    expect(document.querySelector('[role="dialog"]')).not.toBeNull();
+
+    const option = document.querySelectorAll<HTMLElement>('.tk-command-palette__option')[1];
+    act(() => {
+      option.click();
+    });
+    expect(onNavigate).toHaveBeenCalledWith({ type: 'page', selector: '.navlink-budget' });
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+
+    openPalette();
+    const backdrop = document.querySelector<HTMLElement>('.tk-command-palette')!;
+    act(() => {
+      backdrop.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+    });
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(onNavigate).toHaveBeenCalledTimes(1);
+  });
+
+  it('ignores the synthetic hover that follows keyboard scrolling', () => {
+    renderPalette();
+    openPalette();
+    dispatchKey({ key: 'ArrowDown' });
+    const options = () => document.querySelectorAll<HTMLElement>('.tk-command-palette__option');
+    expect(options()[1].className).toContain('is-selected');
+
+    const hover = (index: number, clientX: number, clientY: number) => {
+      act(() => {
+        options()[index].dispatchEvent(
+          new MouseEvent('mousemove', { bubbles: true, clientX, clientY }),
+        );
+      });
+    };
+
+    // First event after opening: could be synthetic, only records the position.
+    hover(0, 10, 10);
+    expect(options()[1].className).toContain('is-selected');
+    // Same position again: the stationary-cursor case.
+    hover(0, 10, 10);
+    expect(options()[1].className).toContain('is-selected');
+    // A real move takes over.
+    hover(0, 12, 10);
+    expect(options()[0].className).toContain('is-selected');
+  });
+
   it('removes the global shortcut listener when unmounted', () => {
     const { getDestinations } = renderPalette();
     act(() => root.unmount());

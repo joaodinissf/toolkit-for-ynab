@@ -1,5 +1,9 @@
 import * as React from 'react';
-import { REPORT_TYPES } from 'toolkit/extension/features/toolkit-reports/common/constants/report-types';
+import {
+  REPORT_SELECTOR_ITEM_CLASS,
+  REPORT_SELECTOR_TRIGGER_CLASS,
+  REPORT_TYPES,
+} from 'toolkit/extension/features/toolkit-reports/common/constants/report-types';
 import { Popover } from 'toolkit/extension/features/toolkit-reports/common/components/popover';
 import classnames from 'classnames';
 import './styles.scss';
@@ -18,7 +22,8 @@ export function ReportSelectorComponent({
       renderTrigger={({ toggle, isOpen }) => (
         <button
           type="button"
-          className="tk-report-selector__trigger"
+          className={REPORT_SELECTOR_TRIGGER_CLASS}
+          data-report-key={activeReportKey}
           onClick={toggle}
           aria-expanded={isOpen}
         >
@@ -30,13 +35,14 @@ export function ReportSelectorComponent({
       {({ close }) => (
         <div className="tk-report-selector__menu">
           {REPORT_TYPES.map(({ key, name }) => {
-            const itemClasses = classnames('tk-report-selector__item', {
-              'tk-report-selector__item--active': activeReportKey === key,
+            const itemClasses = classnames(REPORT_SELECTOR_ITEM_CLASS, {
+              [`${REPORT_SELECTOR_ITEM_CLASS}--active`]: activeReportKey === key,
             });
 
             return (
               <div
                 className={itemClasses}
+                data-report-key={key}
                 key={key}
                 onClick={() => {
                   setActiveReportKey(key);

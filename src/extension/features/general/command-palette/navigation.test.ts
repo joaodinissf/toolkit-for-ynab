@@ -324,13 +324,10 @@ describe('CommandPaletteNavigator', () => {
     expect(transitionTo).toHaveBeenCalledWith('accounts.select', 'collapsed-account');
   });
 
-  it('clicks a rendered toolkit-report selector and stores the active report', () => {
+  it('stores the report key and clicks the toolkit reports navlink when not on that page', () => {
     document.body.innerHTML = `
-      <button data-report-key="net-worth"></button>
       <li class="tk-react-reports-link"><a href="#"></a></li>
     `;
-    const reportTab = document.querySelector<HTMLElement>('[data-report-key]')!;
-    reportTab.click = jest.fn();
     const navLink = document.querySelector<HTMLElement>('.tk-react-reports-link a')!;
     navLink.click = jest.fn();
     const setToolkitStorageKey = jest.fn();
@@ -339,22 +336,167 @@ describe('CommandPaletteNavigator', () => {
     navigator.activate({ type: 'toolkit-report', reportKey: 'net-worth' });
 
     expect(setToolkitStorageKey).toHaveBeenCalledWith('active-report', 'net-worth');
-    expect(reportTab.click).toHaveBeenCalled();
-    expect(navLink.click).not.toHaveBeenCalled();
+    expect(navLink.click).toHaveBeenCalled();
+    expect(jest.getTimerCount()).toBe(0);
   });
 
-  it('falls back to the toolkit reports navlink when no report tab is rendered', () => {
+  it('drives the report picker when the toolkit reports page is already mounted', () => {
+    // Re-clicking the navlink would only re-render the mounted root, which never
+    // re-reads the stored key — so the picker must be opened and the item clicked.
     document.body.innerHTML = `
-      <li class="tk-react-reports-link"><a href="#"></a></li>
+      <li class="tk-react-reports-link active"><a href="#"></a></li>
+      <button class="tk-report-selector__trigger" data-report-key="net-worth" aria-expanded="false">
+        Net Worth
+      </button>
     `;
     const navLink = document.querySelector<HTMLElement>('.tk-react-reports-link a')!;
     navLink.click = jest.fn();
-    const navigator = new CommandPaletteNavigator({
-      setToolkitStorageKey: jest.fn(),
+    const trigger = document.querySelector<HTMLElement>('.tk-report-selector__trigger')!;
+    trigger.click = jest.fn(() => {
+      trigger.setAttribute('aria-expanded', 'true');
+      document.body.insertAdjacentHTML(
+        'beforeend',
+        `<div class="tk-report-selector__menu">
+          <div class="tk-report-selector__item" data-report-key="net-worth">Net Worth</div>
+          <div class="tk-report-selector__item" data-report-key="balance-over-time">Balance Over Time</div>
+        </div>`,
+      );
     });
+    const setToolkitStorageKey = jest.fn();
+    const navigator = new CommandPaletteNavigator({ setToolkitStorageKey });
+
+    navigator.activate({ type: 'toolkit-report', reportKey: 'balance-over-time' });
+    jest.advanceTimersByTime(0);
+    expect(trigger.click).toHaveBeenCalledTimes(1);
+    const item = document.querySelector<HTMLElement>('[data-report-key="balance-over-time"]')!;
+    item.click = jest.fn();
+    jest.advanceTimersByTime(50);
+
+    expect(setToolkitStorageKey).toHaveBeenCalledWith('active-report', 'balance-over-time');
+    expect(item.click).toHaveBeenCalledTimes(1);
+    expect(trigger.click).toHaveBeenCalledTimes(1);
+    expect(navLink.click).not.toHaveBeenCalled();
+    expect(jest.getTimerCount()).toBe(0);
+  });
+
+  it('does not open the picker when the mounted page already shows the requested report', () => {
+    document.body.innerHTML = `
+      <li class="tk-react-reports-link active"><a href="#"></a></li>
+      <button class="tk-report-selector__trigger" data-report-key="net-worth" aria-expanded="false">
+        Net Worth
+      </button>
+    `;
+    const trigger = document.querySelector<HTMLElement>('.tk-report-selector__trigger')!;
+    trigger.click = jest.fn();
+    const navigator = new CommandPaletteNavigator({ setToolkitStorageKey: jest.fn() });
+
+    navigator.activate({ type: 'toolkit-report', reportKey: 'net-worth' });
+    jest.runAllTimers();
+
+    expect(trigger.click).not.toHaveBeenCalled();
+    expect(jest.getTimerCount()).toBe(0);
+  });
+
+  it('does not touch the stored report when the toolkit reports navlink is absent', () => {
+    const setToolkitStorageKey = jest.fn();
+    const navigator = new CommandPaletteNavigator({ setToolkitStorageKey });
 
     navigator.activate({ type: 'toolkit-report', reportKey: 'net-worth' });
 
-    expect(navLink.click).toHaveBeenCalled();
+    expect(setToolkitStorageKey).not.toHaveBeenCalled();
+  });
+
+  it('expands a collapsed group whose category row is not rendered yet', () => {
+    // Collapsed groups do not render their category rows at all; the group row
+    // carries is-collapsed / aria-expanded="false" (verified live 2026-09-01).
+    document.body.innerHTML = `
+      <div class="budget-table-row is-master-category is-collapsed" aria-expanded="false" data-entity-id="group-id">
+        <div class="budget-table-cell-collapse"><button class="js-budget-table-cell-collapse"></button></div>
+      </div>
+    `;
+    const collapse = document.querySelector<HTMLElement>('.budget-table-cell-collapse')!;
+    const expand = jest.fn(() => {
+      const group = document.querySelector<HTMLElement>('.is-master-category')!;
+      group.classList.remove('is-collapsed');
+      group.setAttribute('aria-expanded', 'true');
+      group.insertAdjacentHTML(
+        'afterend',
+        '<div class="budget-table-row is-sub-category" data-entity-id="category-id"></div>',
+      );
+      document.querySelector<HTMLElement>('[data-entity-id="category-id"]')!.scrollIntoView =
+        scrollIntoView;
+    });
+    const scrollIntoView = jest.fn();
+    collapse.click = expand;
+    const navigator = new CommandPaletteNavigator({ isCurrentRouteBudgetPage: () => true });
+
+    navigator.activate({
+      type: 'category',
+      categoryId: 'category-id',
+      categoryGroupId: 'group-id',
+      categoryGroupName: 'Living Costs',
+    });
+    jest.runAllTimers();
+
+    expect(expand).toHaveBeenCalledTimes(1);
+    expect(scrollIntoView).toHaveBeenCalled();
+  });
+
+  it('does not expand a group that is already open when its row is merely missing', () => {
+    document.body.innerHTML = `
+      <div class="budget-table-row is-master-category" aria-expanded="true" data-entity-id="group-id">
+        <div class="budget-table-cell-collapse"></div>
+      </div>
+    `;
+    const collapse = document.querySelector<HTMLElement>('.budget-table-cell-collapse')!;
+    collapse.click = jest.fn();
+    const navigator = new CommandPaletteNavigator({ isCurrentRouteBudgetPage: () => true });
+
+    navigator.activate({
+      type: 'category',
+      categoryId: 'never-renders',
+      categoryGroupId: 'group-id',
+      categoryGroupName: 'Living Costs',
+    });
+    jest.runAllTimers();
+
+    expect(collapse.click).not.toHaveBeenCalled();
+    expect(jest.getTimerCount()).toBe(0);
+  });
+
+  it('gives up polling after the retry limit without clicking anything', () => {
+    document.body.innerHTML = `<li class="navlink-reports"><a href="#"></a></li>`;
+    const navigator = new CommandPaletteNavigator({ isCurrentRouteReportPage: () => true });
+
+    navigator.activate({ type: 'reflect-tab', tabLabel: 'Age of Money' });
+    // 1 immediate attempt + 60 retries at 50ms.
+    jest.advanceTimersByTime(60 * 50);
+    expect(jest.getTimerCount()).toBe(0);
+
+    document.body.insertAdjacentHTML('beforeend', '<button>Age of Money</button>');
+    const tab = document.querySelector<HTMLElement>('button')!;
+    tab.click = jest.fn();
+    jest.advanceTimersByTime(1000);
+    expect(tab.click).not.toHaveBeenCalled();
+  });
+
+  it('cancels an in-flight poll when a new destination is activated', () => {
+    document.body.innerHTML = `
+      <li class="navlink-reports"><a href="#"></a></li>
+      <li class="navlink-budget"><a href="#"></a></li>
+    `;
+    const navigator = new CommandPaletteNavigator({ isCurrentRouteReportPage: () => true });
+
+    navigator.activate({ type: 'reflect-tab', tabLabel: 'Age of Money' });
+    expect(jest.getTimerCount()).toBe(1);
+
+    navigator.activate({ type: 'page', selector: '.navlink-budget' });
+    expect(jest.getTimerCount()).toBe(0);
+
+    document.body.insertAdjacentHTML('beforeend', '<button>Age of Money</button>');
+    const tab = document.querySelector<HTMLElement>('button')!;
+    tab.click = jest.fn();
+    jest.runAllTimers();
+    expect(tab.click).not.toHaveBeenCalled();
   });
 });

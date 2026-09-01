@@ -1,4 +1,141 @@
-import { collectAccountSources, collectPageSources } from './sources';
+import { REPORT_TYPES } from 'toolkit/extension/features/toolkit-reports/common/constants/report-types';
+import {
+  collectAccountSources,
+  collectCategoryGroupSources,
+  collectCommandDestinations,
+  collectPageSources,
+} from './sources';
+
+// Neither collection can be built in jsdom (they instantiate YNAB classes); the
+// tests that need them inject fakes.
+jest.mock('toolkit/extension/utils/collections', () => ({
+  Collections: {
+    get accountsCollection() {
+      return null;
+    },
+    get masterCategoriesCollection() {
+      return { forEach: () => {} };
+    },
+  },
+}));
+
+const masterCategory = (overrides: Record<string, unknown> = {}) => ({
+  entityId: 'group',
+  name: 'Group',
+  sortableIndex: 0,
+  isTombstone: false,
+  internalName: '',
+  isHiddenMasterCategory: () => false,
+  isInternalMasterCategory: () => false,
+  isDebtPaymentMasterCategory: () => false,
+  subCategories: [],
+  ...overrides,
+});
+
+const fakeCollection = (items: ReturnType<typeof masterCategory>[]) => ({
+  forEach: (callback: (item: any) => void) => items.forEach(callback),
+});
+
+describe('command palette model sources', () => {
+  it('maps master categories and their sub-categories from the collection', () => {
+    const groups = collectCategoryGroupSources(
+      fakeCollection([
+        masterCategory({
+          entityId: 'living',
+          name: 'Living',
+          sortableIndex: 2,
+          isHiddenMasterCategory: () => true,
+          subCategories: [
+            {
+              entityId: 'rent',
+              name: 'Rent',
+              sortableIndex: 1,
+              isTombstone: false,
+              internalName: '',
+            },
+            {
+              entityId: 'gone',
+              name: 'Gone',
+              sortableIndex: 2,
+              isTombstone: true,
+              internalName: '',
+            },
+            {
+              entityId: 'sys',
+              name: 'Sys',
+              sortableIndex: 3,
+              isTombstone: false,
+              internalName: 'x',
+            },
+            { name: 'No id', sortableIndex: 4, isTombstone: false, internalName: '' },
+          ],
+        }),
+        masterCategory({
+          entityId: 'cc',
+          name: 'Credit Card Payments',
+          isInternalMasterCategory: () => true,
+          isDebtPaymentMasterCategory: () => true,
+        }),
+      ]),
+    );
+
+    expect(groups).toEqual([
+      {
+        id: 'living',
+        name: 'Living',
+        sortOrder: 2,
+        isTombstone: false,
+        isHidden: true,
+        isInternal: false,
+        isDebtPayment: false,
+        categories: [
+          { id: 'rent', name: 'Rent', sortOrder: 1, isTombstone: false, isInternal: false },
+          { id: 'gone', name: 'Gone', sortOrder: 2, isTombstone: true, isInternal: false },
+          { id: 'sys', name: 'Sys', sortOrder: 3, isTombstone: false, isInternal: true },
+        ],
+      },
+      {
+        id: 'cc',
+        name: 'Credit Card Payments',
+        sortOrder: 0,
+        isTombstone: false,
+        isHidden: false,
+        isInternal: true,
+        isDebtPayment: true,
+        categories: [],
+      },
+    ]);
+  });
+
+  it('offers toolkit reports only while the Toolkit Reports feature is enabled', () => {
+    document.body.innerHTML = '';
+    const toolkitReportIds = () =>
+      collectCommandDestinations(document, fakeCollection([]))
+        .filter(({ id }) => id.startsWith('toolkit-report:'))
+        .map(({ id }) => id);
+
+    (global as any).ynabToolKit.options.ToolkitReports = true;
+    expect(toolkitReportIds()).toEqual(REPORT_TYPES.map(({ key }) => `toolkit-report:${key}`));
+
+    (global as any).ynabToolKit.options.ToolkitReports = false;
+    expect(toolkitReportIds()).toEqual([]);
+  });
+
+  it('always offers the five native Reflect tabs', () => {
+    document.body.innerHTML = '';
+    const names = collectCommandDestinations(document, fakeCollection([]))
+      .filter(({ id }) => id.startsWith('native-report:'))
+      .map(({ name }) => name);
+
+    expect(names).toEqual([
+      'Spending Breakdown',
+      'Spending Trends',
+      'Net Worth',
+      'Income v Expense',
+      'Age of Money',
+    ]);
+  });
+});
 
 describe('command palette DOM sources', () => {
   it('collects visible primary navigation entries including the toolkit reports link', () => {

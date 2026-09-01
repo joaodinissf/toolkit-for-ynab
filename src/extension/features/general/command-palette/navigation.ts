@@ -8,6 +8,8 @@ import {
 } from 'toolkit/extension/utils/ynab';
 import {
   ACTIVE_REPORT_KEY,
+  REPORT_SELECTOR_ITEM_CLASS,
+  REPORT_SELECTOR_TRIGGER_CLASS,
   TOOLKIT_REPORTS_NAVLINK_CLASS,
 } from 'toolkit/extension/features/toolkit-reports/common/constants/report-types';
 import { escapeSelectorValue, hasHiddenAncestor } from './dom';
@@ -101,15 +103,12 @@ function findMasterCategory(target: CategoryNavigationTarget) {
   });
 }
 
+// A collapsed group row carries both `is-collapsed` and `aria-expanded="false"`
+// (verified live 2026-09-01); either one is enough.
 function isMasterCategoryCollapsed(masterCategory: HTMLElement) {
-  const collapseButton = masterCategory.querySelector<HTMLElement>('.budget-table-cell-collapse');
-  const iconReference = collapseButton?.querySelector('use')?.getAttribute('href');
   return (
     masterCategory.classList.contains('is-collapsed') ||
-    masterCategory.classList.contains('collapsed') ||
-    masterCategory.getAttribute('aria-expanded') === 'false' ||
-    collapseButton?.getAttribute('aria-expanded') === 'false' ||
-    Boolean(iconReference?.includes('caret_right'))
+    masterCategory.getAttribute('aria-expanded') === 'false'
   );
 }
 
@@ -118,8 +117,9 @@ function isCategoryFilterHidden(element: HTMLElement) {
 }
 
 // Reflect's tab buttons carry no stable classes (verified 2026-07-18), so the tab
-// is found by its visible label. Toolkit-report tabs are excluded via
-// [data-report-key] so an identically-named toolkit tab can never be mis-clicked.
+// is found by its visible label. The toolkit's own report picker renders a button
+// labelled with the active report name (e.g. "Net Worth"); it and its menu items
+// carry [data-report-key], so they are excluded and can never be mis-clicked.
 function findReflectTab(tabLabel: string) {
   return Array.from(document.querySelectorAll<HTMLElement>('button')).find(
     (button) =>
@@ -227,22 +227,44 @@ export class CommandPaletteNavigator {
   }
 
   private navigateToToolkitReport(reportKey: string) {
-    const renderedReport = document.querySelector<HTMLElement>(
-      `[data-report-key="${escapeSelectorValue(reportKey)}"]`,
-    );
     const navLink = document.querySelector<HTMLElement>(`.${TOOLKIT_REPORTS_NAVLINK_CLASS}`);
-    if (!renderedReport && !navLink) {
+    if (!navLink) {
       // Nothing to click — don't silently change the persisted default tab.
       return;
     }
 
     this.dependencies.setToolkitStorageKey(ACTIVE_REPORT_KEY, reportKey);
-    if (renderedReport) {
-      renderedReport.click();
+
+    if (!navLink.classList.contains('active')) {
+      // Mounting the reports page reads the key we just stored.
+      clickNavigationElement(navLink);
       return;
     }
 
-    clickNavigationElement(navLink);
+    // Already on the reports page: re-clicking the navlink only re-renders the
+    // mounted root, which never re-reads the stored key. Drive the report picker
+    // instead — open it, then click the matching item once it renders.
+    const findTrigger = () =>
+      document.querySelector<HTMLElement>(`.${REPORT_SELECTOR_TRIGGER_CLASS}`);
+    if (findTrigger()?.dataset.reportKey === reportKey) {
+      return;
+    }
+
+    const escapedKey = escapeSelectorValue(reportKey);
+    this.clickWhenRendered(() => {
+      const item = document.querySelector<HTMLElement>(
+        `.${REPORT_SELECTOR_ITEM_CLASS}[data-report-key="${escapedKey}"]`,
+      );
+      if (item) {
+        return item;
+      }
+
+      const trigger = findTrigger();
+      if (trigger && trigger.getAttribute('aria-expanded') !== 'true') {
+        trigger.click();
+      }
+      return null;
+    });
   }
 
   private navigateToReflectTab(tabLabel: string) {

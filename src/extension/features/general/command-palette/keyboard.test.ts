@@ -22,6 +22,15 @@ describe('command palette keyboard helpers', () => {
     );
   });
 
+  it('rejects Alt so AltGr+K (Ctrl+Alt+K on Windows) and Option+K never open the palette', () => {
+    expect(isCommandPaletteShortcut(keyboardEvent({ ctrlKey: true, altKey: true }), false)).toBe(
+      false,
+    );
+    expect(isCommandPaletteShortcut(keyboardEvent({ metaKey: true, altKey: true }), true)).toBe(
+      false,
+    );
+  });
+
   it('matches on the physical key only for non-Latin keyboard layouts', () => {
     expect(isCommandPaletteShortcut(keyboardEvent({ metaKey: true, key: 'л' }), true)).toBe(true);
     expect(
