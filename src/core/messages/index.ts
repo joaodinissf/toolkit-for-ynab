@@ -25,6 +25,7 @@ export type BootstrapMessage = MessageEvent<
 export type SettingChangedMessage = MessageEvent<
   ToolkitMessageEnvelope<{
     type: InboundMessageType.SettingChanged;
+    extensionId: string;
     setting: {
       name: FeatureName;
       value: FeatureSetting;

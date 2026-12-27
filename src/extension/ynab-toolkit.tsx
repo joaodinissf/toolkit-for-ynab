@@ -26,6 +26,21 @@ export const TOOLKIT_BOOTSTRAP_MESSAGE = 'ynab-toolkit-bootstrap';
 
 const TRUSTED_ORIGIN = window.location.origin;
 
+// Every copy of the Toolkit sets __toolkitUtils, older releases included, so finding it
+// here means another installed copy (e.g. the store version next to a local build)
+// loaded first.
+const isAnotherCopyRunning = Boolean(window.__toolkitUtils);
+
+// Only available while the script is first evaluated.
+const ownScriptURL = (document.currentScript as HTMLScriptElement | null)?.src;
+
+// Another copy's content script answers our messages too. Assets are served from the same
+// extension origin as this script; extension IDs can't be compared because Firefox
+// uses a different one in URLs.
+function isFromOwnExtension(assetURL: string) {
+  return !ownScriptURL || new URL(ownScriptURL).host === new URL(assetURL).host;
+}
+
 window.__toolkitUtils = {
   ...(window.__toolkitUtils as any),
   ...ynabUtils,
@@ -36,7 +51,16 @@ window.__toolkitUtils = {
 export class YNABToolkit {
   private featureInstances: Feature[] = [];
 
+  private isBootstrapped = false;
+
   public initializeToolkit() {
+    if (isAnotherCopyRunning) {
+      console.warn(
+        'Another copy of Toolkit for YNAB is already running on this page, so this one stays off. Disable one of them in your browser.',
+      );
+      return;
+    }
+
     window.addEventListener('message', this.onBackgroundMessage);
     window.postMessage(
       {
@@ -154,6 +178,12 @@ export class YNABToolkit {
 
     switch (event.data.type) {
       case InboundMessageType.Bootstrap: {
+        // Bootstrapping again would create every feature a second time.
+        if (this.isBootstrapped || !isFromOwnExtension(event.data.ynabToolKit.assets.logo)) {
+          return;
+        }
+        this.isBootstrapped = true;
+
         window.ynabToolKit = {
           ...window.ynabToolKit,
           ...event.data.ynabToolKit,
@@ -167,6 +197,10 @@ export class YNABToolkit {
         break;
       }
       case InboundMessageType.SettingChanged: {
+        if (event.data.extensionId !== window.ynabToolKit?.extensionId) {
+          return;
+        }
+
         const { name, value } = event.data.setting;
         if (name === 'DisableToolkit' && value) {
           document.location.reload();

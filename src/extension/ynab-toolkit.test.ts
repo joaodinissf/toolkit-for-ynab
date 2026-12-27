@@ -165,4 +165,91 @@ describe('YNABToolkit', () => {
       expect(window.ynabToolKit).toBeUndefined();
     });
   });
+
+  describe('when two copies of the extension are installed', () => {
+    const ownScript = 'chrome-extension://own/web-accessibles/ynab-toolkit.js';
+    const featureCount = (toolkit: YNABToolkit) => (toolkit as any).featureInstances.length;
+
+    // The module reads its own URL and looks for another copy while it is evaluated.
+    const loadCopy = (utils?: unknown) => {
+      window.__toolkitUtils = utils;
+      Object.defineProperty(document, 'currentScript', {
+        configurable: true,
+        value: { src: ownScript },
+      });
+      let Copy: typeof YNABToolkit;
+      jest.isolateModules(() => {
+        Copy = require('./ynab-toolkit').YNABToolkit;
+      });
+      delete (document as any).currentScript;
+      return new Copy!();
+    };
+
+    const send = (toolkit: YNABToolkit, data: unknown) =>
+      (toolkit as any).onBackgroundMessage({
+        source: window,
+        origin: window.location.origin,
+        data,
+      });
+
+    const bootstrapFrom = (host: string) => {
+      const { bootstrapData } = setup({ initialize: false });
+      return {
+        ...bootstrapData,
+        ynabToolKit: {
+          ...bootstrapData.ynabToolKit,
+          extensionId: host,
+          assets: { logo: `chrome-extension://${host}/logo.png` },
+        },
+      };
+    };
+
+    it('stays off when another copy loaded first', () => {
+      const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+      const postMessage = jest.spyOn(window, 'postMessage');
+      postMessage.mockClear();
+
+      loadCopy({}).initializeToolkit();
+
+      expect(postMessage).not.toHaveBeenCalled();
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('Another copy'));
+      warn.mockRestore();
+    });
+
+    it("ignores the other copy's bootstrap and any repeat of its own", () => {
+      const toolkit = loadCopy();
+
+      send(toolkit, bootstrapFrom('other'));
+      expect(featureCount(toolkit)).toBe(0);
+
+      send(toolkit, bootstrapFrom('own'));
+      const count = featureCount(toolkit);
+      expect(count).toBeGreaterThan(0);
+      expect(window.ynabToolKit.extensionId).toBe('own');
+
+      send(toolkit, bootstrapFrom('own'));
+      expect(featureCount(toolkit)).toBe(count);
+    });
+
+    it("ignores setting changes made in the other copy's options", () => {
+      const toolkit = loadCopy();
+      send(toolkit, bootstrapFrom('own'));
+      const [feature] = (toolkit as any).featureInstances;
+      const change = (extensionId: string) =>
+        send(toolkit, {
+          channel: TOOLKIT_MESSAGE_CHANNEL,
+          type: InboundMessageType.SettingChanged,
+          extensionId,
+          setting: { name: feature.constructor.name, value: false },
+        });
+      feature.settings.enabled = true;
+      feature.removeListeners = jest.fn();
+      feature.destroy = jest.fn();
+
+      change('other');
+      expect(feature.settings.enabled).toBe(true);
+      change('own');
+      expect(feature.settings.enabled).toBe(false);
+    });
+  });
 });
