@@ -3,7 +3,7 @@ import { getCurrentRouteName } from 'toolkit/extension/utils/ynab';
 
 export class ViewZeroAsEmpty extends Feature {
   shouldInvoke() {
-    return getCurrentRouteName().indexOf('reports.income-expense') !== -1;
+    return !!getCurrentRouteName()?.includes('reflect.income-expense');
   }
 
   destroy() {
@@ -11,7 +11,17 @@ export class ViewZeroAsEmpty extends Feature {
   }
 
   invoke() {
-    $('.income-expense-level2 .user-data.zero').addClass('tk-hidden');
+    // Skip cells already hidden: re-adding the class could trigger observe() again, forever.
+    $('.income-expense-level2 .user-data.zero:not(.tk-hidden)').addClass('tk-hidden');
+  }
+
+  observe(changedNodes) {
+    if (!this.shouldInvoke()) return;
+
+    // Changing the report's filters re-renders the cells without a route change.
+    if (changedNodes.has('income-expense-row') || changedNodes.has('zero')) {
+      this.invoke();
+    }
   }
 
   onRouteChanged() {

@@ -1,74 +1,36 @@
 import { Feature } from 'toolkit/extension/features/feature';
 import { getCurrentRouteName } from 'toolkit/extension/utils/ynab';
 
+const TABLE_WIDTH_PROPERTY = '--tk-compact-income-expense-width';
+const FIRST_COLUMN_WIDTH = 200;
+const NUMBER_COLUMN_WIDTH = 115;
+const TABLE_PADDING = 32;
+
 export class CompactIncomeVsExpense extends Feature {
   injectCSS() {
     return require('./index.css');
   }
 
   shouldInvoke() {
-    return getCurrentRouteName().includes('reports.income-expense');
+    return !!getCurrentRouteName()?.includes('reflect.income-expense');
   }
 
   destroy() {
-    $('.reports-income-expense').off('scroll', this.handleScroll);
+    document.querySelector('.income-expense-table')?.style.removeProperty(TABLE_WIDTH_PROPERTY);
   }
 
   invoke() {
-    let viewWidth = $('.reports-content').width();
-    let columnCount = $('.income-expense-column.income-expense-column-header').length;
-    let tableWidth = columnCount * 115 + 200 + 32;
-    let percentage = Math.ceil((tableWidth / viewWidth) * 100);
+    const columnCount = document.querySelectorAll(
+      '.income-expense-column.income-expense-column-header',
+    ).length;
+    const tableWidth = columnCount * NUMBER_COLUMN_WIDTH + FIRST_COLUMN_WIDTH + TABLE_PADDING;
 
-    $('.income-expense-table').css({ width: percentage + '%' });
-    $('.reports-income-expense').off('scroll');
-    $('.reports-income-expense').on('scroll', this.handleScroll);
+    // YNAB sets its own inline `width` on the table and only rewrites it when the number of
+    // months changes, so pass ours to index.css rather than overwriting theirs.
+    document
+      .querySelector('.income-expense-table')
+      ?.style.setProperty(TABLE_WIDTH_PROPERTY, `${tableWidth}px`);
   }
-
-  handleScroll = (e) => {
-    const header = $('.income-expense-header');
-    const scrollTop = $('.ember-view.reports-income-expense').scrollTop();
-    const scrollLeft = $('.ember-view.reports-income-expense').scrollLeft();
-    if (scrollLeft < 40) {
-      $('.income-expense-first-column').css({
-        position: 'static',
-        maxWidth: 'auto',
-        left: 0,
-        borderRight: 'none',
-      });
-    } else {
-      $('.income-expense-first-column').css({
-        position: 'relative',
-        maxWidth:
-          $(
-            '.income-expense-level2 .income-expense-row .income-expense-column:first-child',
-          ).outerWidth() || 200,
-        left:
-          e.currentTarget.scrollLeft - parseFloat($('.reports-content').css('padding-left') || 0),
-        borderRight: '1px solid #dfe4e9',
-      });
-      $('.income-expense-h1 .income-expense-first-column').css('borderRight', 'none');
-    }
-    if (scrollTop < 40) {
-      header.css({
-        position: 'static',
-        width: 'auto',
-        marginLeft: 0,
-        paddingRight: 0,
-      });
-      $('.income-expense-table').css('padding-top', 0);
-    } else {
-      var leftPos = $('.income-expense-income').offset().left;
-      header.css({
-        position: 'fixed',
-        top: $('.reports-header').outerHeight() + $('.reports-controls').outerHeight(),
-        width: $('.income-expense-income').width(),
-        marginLeft: -($(e).scrollLeft() || 0),
-        left: leftPos,
-      });
-      $('.income-expense-table').css('padding-top', $('.reports-header').outerHeight());
-    }
-  };
 
   observe(changedNodes) {
     if (!this.shouldInvoke()) return;
