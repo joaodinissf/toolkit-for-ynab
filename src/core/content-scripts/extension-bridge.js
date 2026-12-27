@@ -87,6 +87,7 @@ function handleFeatureSettingChanged(settingName, newValue) {
   if (settingName.startsWith(FEATURE_SETTING_PREFIX)) {
     postToolkitMessage({
       type: InboundMessageType.SettingChanged,
+      extensionId: getBrowser().runtime.id,
       setting: {
         name: settingName.slice(FEATURE_SETTING_PREFIX.length),
         value: newValue,
