@@ -17,4 +17,5 @@
 
 .income-expense-table {
   min-width: 100%;
+  width: var(--tk-compact-income-expense-width) !important;
 }
