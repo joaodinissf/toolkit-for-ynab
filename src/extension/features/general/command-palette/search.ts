@@ -1,8 +1,16 @@
 import fuzzysort from 'fuzzysort';
 import type { CommandDestination } from './types';
 
+// So that "cafe" finds "Café".
+function normalize(text: string) {
+  return text
+    .normalize('NFD')
+    .replace(/\p{Diacritic}/gu, '')
+    .toLocaleLowerCase();
+}
+
 function directNameRank(destination: CommandDestination, query: string) {
-  const normalizedName = destination.name.toLocaleLowerCase();
+  const normalizedName = normalize(destination.name);
   if (normalizedName === query) return 3;
   if (normalizedName.startsWith(query)) return 2;
   if (normalizedName.includes(query)) return 1;
@@ -13,30 +21,38 @@ export function searchDestinations(
   query: string,
   destinations: CommandDestination[],
 ): CommandDestination[] {
-  const normalizedQuery = query.trim().toLocaleLowerCase();
+  const normalizedQuery = normalize(query.trim());
   if (!normalizedQuery) {
     // The builders already emit destinations grouped by kind in display order.
     return destinations;
   }
 
   return Array.from(
-    fuzzysort.go<CommandDestination>(normalizedQuery, destinations, {
-      key: 'searchText',
-      threshold: -10000,
-    }),
+    fuzzysort.go(
+      normalizedQuery,
+      destinations.map((destination) => ({
+        destination,
+        searchText: normalize(destination.searchText),
+      })),
+      { key: 'searchText', threshold: -10000 },
+    ),
   )
-    .map((result) => ({ result, rank: directNameRank(result.obj, normalizedQuery) }))
+    .map(({ obj: { destination }, score }) => ({
+      destination,
+      score,
+      rank: directNameRank(destination, normalizedQuery),
+    }))
     .sort((left, right) => {
       if (right.rank !== left.rank) {
         return right.rank - left.rank;
       }
 
-      const scoreDifference = right.result.score - left.result.score;
+      const scoreDifference = right.score - left.score;
       if (scoreDifference !== 0) {
         return scoreDifference;
       }
 
-      return left.result.obj.order - right.result.obj.order;
+      return left.destination.order - right.destination.order;
     })
-    .map(({ result }) => result.obj);
+    .map(({ destination }) => destination);
 }

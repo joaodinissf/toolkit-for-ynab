@@ -107,18 +107,12 @@ function isCategoryFilterHidden(element: HTMLElement) {
   return Boolean(element.closest('.tk-categories-filter-hidden'));
 }
 
-// Reflect's tab buttons carry no stable classes (verified 2026-07-18), so the tab
-// is found by its visible label. The toolkit's own report picker renders a button
-// labelled with the active report name (e.g. "Net Worth"); it and its menu items
-// carry [data-report-key], so they are excluded and can never be mis-clicked.
+// Reflect's tab buttons carry no stable classes of their own, so a tab is found by its
+// visible label within the bar that holds them (verified live 2026-12-27).
 function findReflectTab(tabLabel: string) {
-  return Array.from(document.querySelectorAll<HTMLElement>('button')).find(
-    (button) =>
-      button.textContent?.trim() === tabLabel &&
-      !button.dataset.reportKey &&
-      !button.closest('[data-report-key]') &&
-      // Never click a hidden decoy (e.g. outgoing-page leftovers).
-      !hasHiddenAncestor(button),
+  return Array.from(document.querySelectorAll<HTMLElement>('.reports-header button')).find(
+    // Never click a hidden decoy (e.g. outgoing-page leftovers).
+    (button) => button.textContent?.trim() === tabLabel && !hasHiddenAncestor(button),
   );
 }
 
@@ -329,7 +323,8 @@ export class CommandPaletteNavigator {
       return false;
     }
 
-    row.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+    const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    row.scrollIntoView?.({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'center' });
     this.highlightRow(row);
     return true;
   }

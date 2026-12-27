@@ -129,4 +129,22 @@ describe('searchDestinations', () => {
 
     expect(searchDestinations('spgrc', largeList)[0].id).toBe('category:category-137');
   });
+
+  it('matches names regardless of accents', () => {
+    const cafe = {
+      id: 'category:cafe',
+      kind: 'category' as const,
+      name: 'Café & Pão',
+      context: 'Living',
+      target: { type: 'page' as const, selector: '' },
+      searchText: 'Café & Pão Living category',
+      order: 0,
+    };
+
+    expect(searchDestinations('cafe', [cafe])).toEqual([cafe]);
+    expect(searchDestinations('PÃO', [cafe])).toEqual([cafe]);
+    expect(
+      searchDestinations('café', [{ ...cafe, name: 'Cafe', searchText: 'Cafe' }]),
+    ).toHaveLength(1);
+  });
 });

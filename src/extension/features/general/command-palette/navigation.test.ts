@@ -1,3 +1,7 @@
+import * as React from 'react';
+import { createRoot } from 'react-dom/client';
+import { act } from 'react-dom/test-utils';
+import { ReportSelectorComponent } from 'toolkit/extension/features/toolkit-reports/pages/root/components/report-selector/component';
 import { CommandPaletteNavigator } from './navigation';
 
 describe('CommandPaletteNavigator', () => {
@@ -83,14 +87,14 @@ describe('CommandPaletteNavigator', () => {
   it('clicks the Reflect navlink and then the tab matching the label', () => {
     document.body.innerHTML = `
       <li class="navlink-reports"><a href="#"></a></li>
-      <button data-report-key="net-worth">Net Worth</button>
-      <button>Net Worth</button>
+      <button id="unrelated">Net Worth</button>
+      <div class="reports-header"><button id="tab">Net Worth</button></div>
     `;
     const navLink = document.querySelector<HTMLElement>('.navlink-reports a')!;
     navLink.click = jest.fn();
-    const toolkitTab = document.querySelector<HTMLElement>('[data-report-key]')!;
-    toolkitTab.click = jest.fn();
-    const reflectTab = document.querySelector<HTMLElement>('button:not([data-report-key])')!;
+    const unrelatedButton = document.querySelector<HTMLElement>('#unrelated')!;
+    unrelatedButton.click = jest.fn();
+    const reflectTab = document.querySelector<HTMLElement>('#tab')!;
     reflectTab.click = jest.fn();
     const navigator = new CommandPaletteNavigator({ isCurrentRouteReportPage: () => true });
 
@@ -99,13 +103,13 @@ describe('CommandPaletteNavigator', () => {
 
     expect(navLink.click).toHaveBeenCalled();
     expect(reflectTab.click).toHaveBeenCalled();
-    expect(toolkitTab.click).not.toHaveBeenCalled();
+    expect(unrelatedButton.click).not.toHaveBeenCalled();
   });
 
   it('waits for the report route and skips hidden decoys before clicking a Reflect tab', () => {
     document.body.innerHTML = `
       <li class="navlink-reports"><a href="#"></a></li>
-      <div style="display: none"><button>Net Worth</button></div>
+      <div class="reports-header" style="display: none"><button>Net Worth</button></div>
     `;
     const decoy = document.querySelector<HTMLElement>('button')!;
     decoy.click = jest.fn();
@@ -123,7 +127,10 @@ describe('CommandPaletteNavigator', () => {
 
     // Route settles and the real, visible tab renders.
     onReportRoute = true;
-    document.body.insertAdjacentHTML('beforeend', '<button>Net Worth</button>');
+    document.body.insertAdjacentHTML(
+      'beforeend',
+      '<div class="reports-header"><button>Net Worth</button></div>',
+    );
     const tab = document.querySelectorAll<HTMLElement>('button')[1];
     tab.click = jest.fn();
     jest.advanceTimersByTime(50);
@@ -140,7 +147,10 @@ describe('CommandPaletteNavigator', () => {
     jest.advanceTimersByTime(0);
     expect(jest.getTimerCount()).toBe(1);
 
-    document.body.insertAdjacentHTML('beforeend', '<button>Age of Money</button>');
+    document.body.insertAdjacentHTML(
+      'beforeend',
+      '<div class="reports-header"><button>Age of Money</button></div>',
+    );
     const tab = document.querySelector<HTMLElement>('button:not([data-report-key])')!;
     tab.click = jest.fn();
     jest.advanceTimersByTime(50);
@@ -341,43 +351,43 @@ describe('CommandPaletteNavigator', () => {
     expect(jest.getTimerCount()).toBe(0);
   });
 
-  it('drives the report picker when the toolkit reports page is already mounted', () => {
+  it('switches reports through the real picker when toolkit reports is already mounted', () => {
     // Re-clicking the navlink would only re-render the mounted root, which never
-    // re-reads the stored key — so the picker must be opened and the item clicked.
+    // re-reads the stored key, so the picker must be opened and the item clicked.
+    (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
     document.body.innerHTML = `
       <li class="tk-react-reports-link active"><a href="#"></a></li>
-      <button class="tk-report-selector__trigger" data-report-key="net-worth" aria-expanded="false">
-        Net Worth
-      </button>
+      <div id="picker"></div>
     `;
     const navLink = document.querySelector<HTMLElement>('.tk-react-reports-link a')!;
     navLink.click = jest.fn();
-    const trigger = document.querySelector<HTMLElement>('.tk-report-selector__trigger')!;
-    trigger.click = jest.fn(() => {
-      trigger.setAttribute('aria-expanded', 'true');
-      document.body.insertAdjacentHTML(
-        'beforeend',
-        `<div class="tk-report-selector__menu">
-          <div class="tk-report-selector__item" data-report-key="net-worth">Net Worth</div>
-          <div class="tk-report-selector__item" data-report-key="balance-over-time">Balance Over Time</div>
-        </div>`,
-      );
-    });
+    const setActiveReportKey = jest.fn();
+    const root = createRoot(document.querySelector('#picker')!);
+    act(() =>
+      root.render(
+        React.createElement(ReportSelectorComponent, {
+          activeReportKey: 'net-worth',
+          setActiveReportKey,
+        }),
+      ),
+    );
     const setToolkitStorageKey = jest.fn();
     const navigator = new CommandPaletteNavigator({ setToolkitStorageKey });
 
     navigator.activate({ type: 'toolkit-report', reportKey: 'balance-over-time' });
-    jest.advanceTimersByTime(0);
-    expect(trigger.click).toHaveBeenCalledTimes(1);
-    const item = document.querySelector<HTMLElement>('[data-report-key="balance-over-time"]')!;
-    item.click = jest.fn();
-    jest.advanceTimersByTime(50);
+    act(() => {
+      jest.advanceTimersByTime(0);
+    });
+    act(() => {
+      jest.advanceTimersByTime(200);
+    });
 
     expect(setToolkitStorageKey).toHaveBeenCalledWith('active-report', 'balance-over-time');
-    expect(item.click).toHaveBeenCalledTimes(1);
-    expect(trigger.click).toHaveBeenCalledTimes(1);
+    expect(setActiveReportKey).toHaveBeenCalledTimes(1);
+    expect(setActiveReportKey).toHaveBeenCalledWith('balance-over-time');
     expect(navLink.click).not.toHaveBeenCalled();
-    expect(jest.getTimerCount()).toBe(0);
+    act(() => root.unmount());
+    delete (globalThis as any).IS_REACT_ACT_ENVIRONMENT;
   });
 
   it('does not open the picker when the mounted page already shows the requested report', () => {
@@ -505,7 +515,10 @@ describe('CommandPaletteNavigator', () => {
     jest.advanceTimersByTime(60 * 50);
     expect(jest.getTimerCount()).toBe(0);
 
-    document.body.insertAdjacentHTML('beforeend', '<button>Age of Money</button>');
+    document.body.insertAdjacentHTML(
+      'beforeend',
+      '<div class="reports-header"><button>Age of Money</button></div>',
+    );
     const tab = document.querySelector<HTMLElement>('button')!;
     tab.click = jest.fn();
     jest.advanceTimersByTime(1000);
@@ -525,7 +538,10 @@ describe('CommandPaletteNavigator', () => {
     navigator.activate({ type: 'page', selector: '.navlink-budget' });
     expect(jest.getTimerCount()).toBe(0);
 
-    document.body.insertAdjacentHTML('beforeend', '<button>Age of Money</button>');
+    document.body.insertAdjacentHTML(
+      'beforeend',
+      '<div class="reports-header"><button>Age of Money</button></div>',
+    );
     const tab = document.querySelector<HTMLElement>('button')!;
     tab.click = jest.fn();
     jest.runAllTimers();

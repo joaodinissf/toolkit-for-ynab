@@ -6,7 +6,7 @@ import {
 } from 'toolkit/extension/features/toolkit-reports/common/constants/report-types';
 import type { YNABMasterCategory } from 'toolkit/types/ynab/data/master-category';
 import { buildCommandDestinations } from './destinations';
-import { hasHiddenAncestor } from './dom';
+import { escapeSelectorValue, hasHiddenAncestor } from './dom';
 import type { AccountSource, CategoryGroupSource, CommandDestination, PageSource } from './types';
 
 const NAVIGATION_LABEL_SELECTOR = '.navlink-label, .tk-navlink__label';
@@ -64,7 +64,7 @@ function getPageIdentity(element: HTMLElement, index: number) {
     // nth-of-type: the index comes from a li-only NodeList, and :nth-child
     // would miscount if .nav-main ever contains non-li children.
     selector: stableClass
-      ? `.nav-main .${stableClass}`
+      ? `.nav-main .${escapeSelectorValue(stableClass)}`
       : `.nav-main > li:nth-of-type(${index + 1})`,
   };
 }

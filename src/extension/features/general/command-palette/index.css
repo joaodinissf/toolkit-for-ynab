@@ -191,6 +191,21 @@
   }
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .tk-command-palette-highlighted-row {
+    animation: none;
+    background-color: var(--backgroundTableRowSelected, rgba(255, 200, 0, 0.35));
+  }
+}
+
+/* High-contrast modes drop background colours, which otherwise mark the selection. */
+@media (forced-colors: active) {
+  .tk-command-palette__option.is-selected {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}
+
 @media (max-width: 35rem) {
   .tk-command-palette {
     --tk-command-palette-top-offset: 1rem;
