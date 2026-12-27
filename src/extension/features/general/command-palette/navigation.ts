@@ -39,7 +39,7 @@ const defaultDependencies: NavigationDependencies = {
   getSelectedAccountId: () => getAccountsService()?.selectedAccountId,
   isCurrentRouteAccountsPage,
   isCurrentRouteBudgetPage,
-  isCurrentRouteReportPage: () => Boolean(isCurrentRouteReportPage()),
+  isCurrentRouteReportPage,
   setToolkitStorageKey,
 };
 

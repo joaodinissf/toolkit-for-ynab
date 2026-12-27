@@ -1,6 +1,7 @@
 import * as React from 'react';
 import { createRoot } from 'react-dom/client';
 import { act } from 'react-dom/test-utils';
+import * as emberUtils from 'toolkit/extension/utils/ember';
 import { ReportSelectorComponent } from 'toolkit/extension/features/toolkit-reports/pages/root/components/report-selector/component';
 import { CommandPaletteNavigator } from './navigation';
 
@@ -606,5 +607,20 @@ describe('CommandPaletteNavigator', () => {
     input.value = 'typed since';
     jest.runAllTimers();
     expect(input.value).toBe('typed since');
+  });
+
+  it("recognises Reflect by YNAB's own route name", () => {
+    jest
+      .spyOn(emberUtils, 'getRouter')
+      .mockReturnValue({ currentRouteName: 'reflect.spending-breakdown' } as any);
+    document.body.innerHTML = '<div class="reports-header"><button>Age of Money</button></div>';
+    const tab = document.querySelector<HTMLElement>('button')!;
+    tab.click = jest.fn();
+
+    new CommandPaletteNavigator().activate({ type: 'reflect-tab', tabLabel: 'Age of Money' });
+    jest.runAllTimers();
+
+    expect(tab.click).toHaveBeenCalledTimes(1);
+    jest.restoreAllMocks();
   });
 });
