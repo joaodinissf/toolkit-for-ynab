@@ -4,6 +4,7 @@ export interface YNABMasterCategory {
   entityId: string;
   sortableIndex: number;
   subCategories: Array<YNABSubCategory>;
+  isHidden: boolean;
   isHiddenMasterCategory(): boolean;
   isTombstone: boolean;
   internalName: string;
