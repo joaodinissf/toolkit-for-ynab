@@ -1,8 +1,8 @@
 {
-  "name": "Toolkit for YNAB (Development)",
+  "name": "Toolkit (Personal)",
   "action": {
     "default_icon": "assets/images/icons/button.png",
-    "default_title": "Toolkit for YNAB (Development)",
+    "default_title": "Toolkit (Personal)",
     "default_popup": "popup/index.html"
   }
 }
