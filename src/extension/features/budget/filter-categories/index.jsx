@@ -107,11 +107,9 @@ export class FilterCategories extends Feature {
         const category = getBudgetMonthDisplaySubCategory(el.dataset.entityId);
         if (category.available === 0) {
           $(`#${el.id}`).addClass('tk-categories-filter-hidden');
-          $(`#${el.id}`)
-            .prev('.budget-table-container .is-master-category')
-            .addClass('tk-categories.filter-hidden');
         }
       });
+      this.hideEmptyGroups();
       return;
     }
 
@@ -120,11 +118,9 @@ export class FilterCategories extends Feature {
         const category = getBudgetMonthDisplaySubCategory(el.dataset.entityId);
         if (category.available <= 0) {
           $(`#${el.id}`).addClass('tk-categories-filter-hidden');
-          $(`#${el.id}`)
-            .prev('.budget-table-container .is-master-category')
-            .addClass('tk-categories.filter-hidden');
         }
       });
+      this.hideEmptyGroups();
       return;
     }
 
@@ -165,7 +161,7 @@ export class FilterCategories extends Feature {
       if (searchResult.total === 0) {
         el.classList.add('tk-categories-filter-hidden');
       } else {
-        const masterCategoryRow = $(el).prevUntil('.is-master-category').last().prev();
+        const masterCategoryRow = $(el).prevAll('.is-master-category').first();
 
         if (masterCategoryRow) {
           masterCategoryRow.removeClass('tk-categories-filter-hidden');
@@ -173,6 +169,17 @@ export class FilterCategories extends Feature {
       }
     });
   };
+
+  // Collapsed groups render no categories, so there is no telling whether they match;
+  // their headings stay.
+  hideEmptyGroups() {
+    $('.budget-table-container .is-master-category').each((_, el) => {
+      const categories = $(el).nextUntil('.is-master-category', '.is-sub-category');
+      if (categories.length && !categories.not('.tk-categories-filter-hidden').length) {
+        $(el).addClass('tk-categories-filter-hidden');
+      }
+    });
+  }
 
   handleTableRender = debounce(() => {
     if (document.querySelector('#tk-categories-filter') === null) {
