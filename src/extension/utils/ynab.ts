@@ -51,14 +51,16 @@ export function isCurrentRouteAccountsPage() {
 }
 
 export function isCurrentRouteReportPage(
-  report?: 'spending' | 'income-expense' | 'net-worth' | 'any',
+  report?: 'spending-breakdown' | 'spending-trends' | 'income-expense' | 'net-worth' | 'any',
 ) {
+  // YNAB's own reports are called Reflect now, and their routes were renamed from
+  // `reports.*` to `reflect.*` (verified live 2026-12-27).
   const currentRoute = getCurrentRouteName();
   if (report === 'any' || !report) {
-    return currentRoute?.includes('reports.');
+    return Boolean(currentRoute?.startsWith('reflect.'));
   }
 
-  return currentRoute === `reports.${report}`;
+  return currentRoute === `reflect.${report}`;
 }
 
 export function getSelectedAccount() {
