@@ -4,6 +4,7 @@ export interface YNABSubCategory {
   note: string;
   sortableIndex: number;
   goalTargetAmount?: number;
+  isHidden: boolean;
   isTombstone: boolean;
   internalName: string;
   name: string;
